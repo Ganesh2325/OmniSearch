@@ -1,0 +1,26 @@
+{
+  "type": "search",
+  "query": {"original": "agent architecture", "more_results_available": true, "country": "us"},
+  "web": {
+    "type": "search",
+    "results": [
+      {
+        "title": "Building <strong>agent</strong> systems &amp; patterns",
+        "url": "https://www.example.com/agents/",
+        "description": "A guide to <strong>agent</strong> <b>architecture</b> &amp; design.",
+        "page_age": "2025-03-01T10:00:00",
+        "age": "March 1, 2025",
+        "language": "en",
+        "family_friendly": true,
+        "meta_url": {"hostname": "www.example.com", "favicon": "https://imgs.search.brave.com/fav.png", "path": "› agents"},
+        "extra_snippets": ["Extra <strong>snippet</strong> one", "Extra snippet two"]
+      },
+      {
+        "title": "Second result",
+        "url": "https://docs.other.org/a",
+        "description": "Second description"
+      },
+      {"title": "No url, must be skipped", "description": "x"}
+    ]
+  }
+}

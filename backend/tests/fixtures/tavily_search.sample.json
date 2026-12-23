@@ -1,0 +1,12 @@
+{
+  "query": "who is Leo Messi",
+  "answer": "Lionel Messi is an Argentine footballer.",
+  "results": [
+    {"title": "Lionel Messi - Wikipedia", "url": "https://en.wikipedia.org/wiki/Lionel_Messi", "content": "Extracted passage about Messi.",
+     "score": 0.98, "favicon": "https://en.wikipedia.org/favicon.ico", "published_date": "2025-01-05"},
+    {"title": "Second", "url": "https://example.org/messi", "content": "Another passage", "score": 0.5}
+  ],
+  "response_time": 0.9,
+  "usage": {"credits": 1},
+  "request_id": "tav-1"
+}

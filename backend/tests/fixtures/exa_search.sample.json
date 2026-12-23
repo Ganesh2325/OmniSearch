@@ -1,0 +1,11 @@
+{
+  "requestId": "req-123",
+  "searchType": "auto",
+  "results": [
+    {"id": "https://arxiv.org/abs/1", "title": "Multi-agent frameworks survey", "url": "https://arxiv.org/abs/1",
+     "publishedDate": "2025-02-01T00:00:00.000Z", "author": "A. Author", "score": 0.91,
+     "favicon": "https://arxiv.org/favicon.ico", "highlights": ["Highlight one", "Highlight two"], "highlightScores": [0.5, 0.4]},
+    {"id": "https://example.com/b", "title": null, "url": "https://example.com/b", "publishedDate": null, "highlights": []}
+  ],
+  "costDollars": {"total": 0.007, "search": {"neural": 0.007}}
+}

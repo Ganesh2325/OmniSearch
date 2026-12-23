@@ -1,0 +1,117 @@
+{
+  "_comment": "Admin-editable price book. Reload without code changes. pricing_type: official = read from a vendor-owned page; manually_configured = entered by an operator or taken from a third-party source; estimated = derived. These are list prices, not an invoice.",
+  "records": [
+    {
+      "provider": "brave",
+      "product": "brave_search",
+      "billing_unit": "request",
+      "unit_price": "0.005",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://brave.com/blog/place-search-improved/",
+      "last_verified": "2026-12-23",
+      "pricing_type": "official",
+      "notes": "Search plan, $5 per 1,000 requests. Verified from a brave.com blog statement; confirm against the API dashboard plan page."
+    },
+    {
+      "provider": "exa",
+      "product": "exa_search_lite",
+      "billing_unit": "request",
+      "unit_price": "0.004",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://exa.ai/pricing",
+      "last_verified": "2026-12-23",
+      "pricing_type": "official",
+      "notes": "Contents (highlights) are included for up to 10 results per search."
+    },
+    {
+      "provider": "exa",
+      "product": "exa_search_auto",
+      "billing_unit": "request",
+      "unit_price": "0.007",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://exa.ai/pricing",
+      "last_verified": "2026-12-23",
+      "pricing_type": "official",
+      "notes": "Default type used by OmniSearch. Exa also returns costDollars in each response; that value takes precedence."
+    },
+    {
+      "provider": "exa",
+      "product": "exa_search_deep",
+      "billing_unit": "request",
+      "unit_price": "0.012",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://exa.ai/pricing",
+      "last_verified": "2026-12-23",
+      "pricing_type": "official",
+      "notes": ""
+    },
+    {
+      "provider": "tavily",
+      "product": "tavily_search_basic",
+      "billing_unit": "credit",
+      "unit_price": "0.008",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://www.tavily.com/pricing",
+      "last_verified": "2026-12-23",
+      "pricing_type": "manually_configured",
+      "notes": "Pay-as-you-go price per credit taken from third-party summaries; credits per call (basic=1, advanced=2) are from docs.tavily.com/documentation/api-credits. Plan subscribers pay less per credit."
+    },
+    {
+      "provider": "tavily",
+      "product": "tavily_search_advanced",
+      "billing_unit": "credit",
+      "unit_price": "0.008",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://www.tavily.com/pricing",
+      "last_verified": "2026-12-23",
+      "pricing_type": "manually_configured",
+      "notes": "Advanced search consumes 2 credits per request (docs.tavily.com/documentation/api-credits)."
+    },
+    {
+      "provider": "parallel",
+      "product": "parallel_search_fast",
+      "billing_unit": "request",
+      "unit_price": "0.001",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://docs.parallel.ai/getting-started/pricing",
+      "last_verified": "2026-12-23",
+      "pricing_type": "official",
+      "notes": "Includes 10 results per request; additional results $1 per 1,000 (not modelled)."
+    },
+    {
+      "provider": "parallel",
+      "product": "parallel_search_basic",
+      "billing_unit": "request",
+      "unit_price": "0.005",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://docs.parallel.ai/getting-started/pricing",
+      "last_verified": "2026-12-23",
+      "pricing_type": "official",
+      "notes": ""
+    }
+  ],
+  "fx": {
+    "_comment": "Rates convert FROM USD. null means not configured; OmniSearch refuses to guess a rate. Set a rate, its source and date to enable INR.",
+    "base": "USD",
+    "rates": {
+      "INR": {
+        "rate": null,
+        "source": null,
+        "as_of": null
+      }
+    }
+  },
+  "credits_per_call": {
+    "_comment": "Documented credits consumed per call, used only when the provider response does not report credits.",
+    "tavily_search_basic": 1,
+    "tavily_search_advanced": 2
+  }
+}
