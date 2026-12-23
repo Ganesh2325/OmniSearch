@@ -2,7 +2,7 @@
 
 `[x]` = implemented and verified by the commands in `.kiro/steering/quality.md`. `[ ]` = not done. **Blocked** items need network access to package registries or provider documentation, which the build sandbox did not have (pip and npm returned 403, so FastAPI, SQLAlchemy, Next.js and React could not be installed or run).
 
-Verification at last update: `pytest` 189 passed, `ruff` clean, `mypy` clean (49 files).
+Verification at last update: `pytest` 209 passed, `ruff` clean, `mypy` clean (53 files), browser check 40/40 (`backend/tests/e2e/run_ui_check.sh`).
 
 ## Phase 0: Audit and specification
 - [x] 0.1 Audit repository (empty, no commits). Greenfield.
@@ -10,6 +10,7 @@ Verification at last update: `pytest` 189 passed, `ruff` clean, `mypy` clean (49
 - [x] 0.3 Steering files and this spec.
 
 ## Phase 1: Product foundation (frontend)
+- [x] 1.0 Interim stdlib local console (`omnisearch.web`): provider selector, single, compare and recommend modes, demo mode, provider cards. Not the production UI.
 - [ ] 1.1 **Blocked** Scaffold Next.js + TypeScript + Tailwind + shadcn/ui.
 - [ ] 1.2 Design tokens, light/dark theme, app shell with compact sidebar and mobile nav.
 - [ ] 1.3 `ProviderLogo`, `ProviderStatus`, `ProviderSelector`, `SearchComposer`.

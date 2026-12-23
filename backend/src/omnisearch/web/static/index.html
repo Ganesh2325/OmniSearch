@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OmniSearch (local console)</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="demo-banner" class="banner" hidden role="status">DEMO MODE: every result below is canned demonstration data, not real search results. Add “simulate-error:exa” (or another provider id) to a query to see one provider fail.</div>
+<header class="top"><h1>OmniSearch</h1><span class="tag">local console</span></header>
+<main>
+  <nav class="modes" role="tablist" aria-label="Search mode">
+    <button role="tab" data-mode="single" aria-selected="true">Single engine</button>
+    <button role="tab" data-mode="compare" aria-selected="false">Compare engines</button>
+    <button role="tab" data-mode="recommend" aria-selected="false">Recommend</button>
+  </nav>
+
+  <form id="composer" class="composer" autocomplete="off">
+    <label for="query" class="sr">Search query</label>
+    <textarea id="query" rows="2" maxlength="500" placeholder="Search your question or enter a query" required></textarea>
+    <div class="row">
+      <div class="selector" id="selector-wrap">
+        <button type="button" id="provider-button" aria-haspopup="listbox" aria-expanded="false"><span class="logo" id="sel-logo">?</span><span id="sel-name">Choose provider</span><span class="caret">▾</span></button>
+        <ul id="provider-list" role="listbox" aria-label="Search provider" hidden></ul>
+      </div>
+      <div id="compare-picks" class="picks" hidden></div>
+      <div id="filters" class="filters"></div>
+      <label class="check" id="answer-wrap" hidden><input type="checkbox" id="include-answer"> AI answer</label>
+      <button type="submit" id="go" class="primary">Search</button>
+      <button type="button" id="cancel" hidden>Cancel</button>
+    </div>
+    <p class="privacy">Your query is sent to the selected provider(s). Keys stay on the server and are never shown here.</p>
+  </form>
+
+  <section id="output" aria-live="polite"></section>
+  <section id="providers-panel"><h2>Providers</h2><div id="provider-cards" class="cards"></div></section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

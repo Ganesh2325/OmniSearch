@@ -118,10 +118,10 @@ async def _run(args: argparse.Namespace) -> int:
             )
         rec = recommend(intent, profiles)
         print(f"intent: {intent.intent.value} (confidence {intent.confidence}, source {intent.source}; signals: {', '.join(intent.signals) or 'none'})")
-        for r in rec.recommended:
-            print(f"  recommended {r.provider_id} score {r.score}: " + "; ".join(r.reasons))
-        for r in rec.suitable_but_unavailable:
-            print(f"  suitable    {r.provider_id} score {r.score}: " + "; ".join(r.reasons))
+        for item in rec.recommended:
+            print(f"  recommended {item.provider_id} score {item.score}: " + "; ".join(item.reasons))
+        for item in rec.suitable_but_unavailable:
+            print(f"  suitable    {item.provider_id} score {item.score}: " + "; ".join(item.reasons))
         print(rec.note)
         return 0
 

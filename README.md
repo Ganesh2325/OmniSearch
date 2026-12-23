@@ -20,7 +20,21 @@ This repository contains the **backend core** only. The web UI, HTTP API and dat
 
 The sandbox this was built in had no access to package registries or vendor documentation sites, so the frameworks above could not be installed or run. The core therefore depends only on the Python 3.11 standard library.
 
-## Try it
+## Local web console (verify it in your browser)
+
+A small standard-library web UI for checking the behaviour by hand. It is a dev console, not the production app.
+
+```bash
+cd backend
+PYTHONPATH=src python -m omnisearch.web --demo      # then open http://localhost:8000
+```
+
+- `--demo` serves canned data, every result and the page banner is labelled DEMO, and no provider can show "Available". Add `simulate-error:exa` to a query to watch one provider fail while the others succeed.
+- Without `--demo` it uses real providers. Set keys first (`export OMNISEARCH_KEY_BRAVE=...`), restart, and use **Test connection** on a provider card. Only a passing test shows "Available".
+- It binds to 127.0.0.1 only, checks the Host and Origin headers, accepts JSON POSTs only, and renders provider text as plain text. Keys never reach the browser.
+- Automated browser check (needs Chromium and `agent-browser`): `backend/tests/e2e/run_ui_check.sh` runs 40 checks against the demo server.
+
+## Try it (command line)
 
 ```bash
 cd backend
@@ -39,7 +53,7 @@ python -m omnisearch.cli compare --providers brave,exa "multi-agent frameworks"
 
 ```bash
 cd backend
-python -m pytest tests -q          # 189 tests, no network
+python -m pytest tests -q          # 209 tests, no network
 ruff check src tests
 python -m mypy src --ignore-missing-imports
 ```

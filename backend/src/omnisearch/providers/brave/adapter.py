@@ -95,7 +95,7 @@ class BraveAdapter(ProviderAdapter):
                     published_at=as_str(item.get("page_age")) or as_str(item.get("age")),
                     favicon_url=as_str(meta_url.get("favicon")),
                     source_domain=as_str(meta_url.get("hostname")),
-                    highlights=[strip_html(s) for s in (item.get("extra_snippets") or []) if isinstance(s, str)],
+                    highlights=[t for t in (strip_html(s) for s in (item.get("extra_snippets") or []) if isinstance(s, str)) if t],
                     metadata={
                         k: item[k]
                         for k in ("age", "language", "family_friendly", "type", "subtype", "profile", "thumbnail", "is_source_local", "is_source_both")

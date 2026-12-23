@@ -164,14 +164,18 @@ class ProviderAdapter(ABC):
             parsed.provider_data["rate_limit_headers"] = rate_headers
         return parsed
 
-    async def test_connection(self, credential: Credential, timeout: float = 10.0) -> tuple[bool, str]:
-        """Returns (ok, human message). The message never contains the key."""
+    async def check_connection(self, credential: Credential, timeout: float = 10.0) -> tuple[bool, str, ErrorKind | None]:
+        """Returns (ok, human message, error kind). The message never contains the key."""
         try:
             resp = await self._send(self.build_test_request(credential), timeout)
             self._raise_for_status(resp)
-            return True, "Connection successful"
+            return True, "Connection successful", None
         except ProviderError as exc:
-            return False, exc.message
+            return False, exc.message, exc.kind
+
+    async def test_connection(self, credential: Credential, timeout: float = 10.0) -> tuple[bool, str]:
+        ok, message, _ = await self.check_connection(credential, timeout)
+        return ok, message
 
     async def _send(self, req: HttpRequest, timeout: float):
         try:
@@ -244,6 +248,9 @@ class RestrictedAdapter(ProviderAdapter):
 
     async def search(self, request, credential, timeout=None) -> ProviderResponse:
         raise ProviderError(ErrorKind.UNSUPPORTED, self._reason(), retryable=False)
+
+    async def check_connection(self, credential, timeout: float = 10.0) -> tuple[bool, str, ErrorKind | None]:
+        return False, self._reason(), ErrorKind.UNSUPPORTED
 
     async def test_connection(self, credential, timeout: float = 10.0) -> tuple[bool, str]:
         return False, self._reason()

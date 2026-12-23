@@ -10,3 +10,4 @@ __pycache__/
 !.env.example
 node_modules/
 .next/
+backend/tests/e2e/screenshots/
