@@ -1,41 +1,189 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OmniSearch (local console)</title>
+<title>OmniSearch — Unified Search &amp; Analytics</title>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<div id="demo-banner" class="banner" hidden role="status">DEMO MODE: every result below is canned demonstration data, not real search results. Add “simulate-error:exa” (or another provider id) to a query to see one provider fail.</div>
-<header class="top"><h1>OmniSearch</h1><span class="tag">local console</span></header>
-<main>
-  <nav class="modes" role="tablist" aria-label="Search mode">
-    <button role="tab" data-mode="single" aria-selected="true">Single engine</button>
-    <button role="tab" data-mode="compare" aria-selected="false">Compare engines</button>
-    <button role="tab" data-mode="recommend" aria-selected="false">Recommend</button>
-  </nav>
+<div id="demo-banner" class="banner" hidden role="status">
+  <span class="banner-dot" aria-hidden="true"></span>
+  <span>DEMO MODE — Canned demonstration data, not real search results.</span>
+</div>
 
-  <form id="composer" class="composer" autocomplete="off">
-    <label for="query" class="sr">Search query</label>
-    <textarea id="query" rows="2" maxlength="500" placeholder="Search your question or enter a query" required></textarea>
-    <div class="row">
-      <div class="selector" id="selector-wrap">
-        <button type="button" id="provider-button" aria-haspopup="listbox" aria-expanded="false"><span class="logo" id="sel-logo">?</span><span id="sel-name">Choose provider</span><span class="caret">▾</span></button>
-        <ul id="provider-list" role="listbox" aria-label="Search provider" hidden></ul>
+<div class="app-shell">
+  <!-- Sidebar -->
+  <aside id="sidebar" class="sidebar" aria-label="Workspace navigation">
+    <div class="sidebar-head">
+      <div class="brand">
+        <span id="brand-logo" class="brand-logo" aria-hidden="true"></span>
+        <div class="brand-text">
+          <span class="brand-name">OmniSearch</span>
+          <span class="brand-sub">Search &amp; Analytics</span>
+        </div>
       </div>
-      <div id="compare-picks" class="picks" hidden></div>
-      <div id="filters" class="filters"></div>
-      <label class="check" id="answer-wrap" hidden><input type="checkbox" id="include-answer"> AI answer</label>
-      <button type="submit" id="go" class="primary">Search</button>
-      <button type="button" id="cancel" hidden>Cancel</button>
+      <button type="button" id="sidebar-close" class="icon-btn mobile-only" aria-label="Close sidebar">✕</button>
     </div>
-    <p class="privacy">Your query is sent to the selected provider(s). Keys stay on the server and are never shown here.</p>
-  </form>
 
-  <section id="output" aria-live="polite"></section>
-  <section id="providers-panel"><h2>Providers</h2><div id="provider-cards" class="cards"></div></section>
-</main>
+    <div class="sidebar-actions">
+      <button type="button" id="new-chat" class="new-chat-btn">
+        <span aria-hidden="true">＋</span>
+        <span>New search</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Workspace views">
+      <button type="button" id="nav-search" class="nav-btn active">
+        <span>Search Chat</span>
+      </button>
+      <button type="button" id="nav-analytics" class="nav-btn">
+        <span>Analytics &amp; Benchmarks</span>
+      </button>
+      <button type="button" id="nav-providers" class="nav-btn">
+        <span>Providers</span>
+        <span id="provider-count-pill" class="pill-count">4 / 11</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Recent searches</div>
+      <ul id="history-list" class="history-list" aria-label="Search history"></ul>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Quick try</div>
+      <div class="sample-chips" id="sample-chips">
+        <button type="button" class="sample-chip" data-query="multi-agent AI frameworks 2026">Multi-agent AI frameworks</button>
+        <button type="button" class="sample-chip" data-query="latest LLM benchmark papers">Latest LLM benchmark papers</button>
+      </div>
+    </div>
+
+    <div class="sidebar-foot">
+      <span class="sidebar-foot-label">Appearance</span>
+      <button type="button" id="theme-toggle" class="icon-btn" aria-label="Toggle color theme" title="Toggle theme">☀</button>
+    </div>
+  </aside>
+
+  <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" id="sidebar-open" class="icon-btn" aria-label="Toggle sidebar" title="Toggle sidebar">☰</button>
+        <h1 id="thread-title" class="thread-title">Unified Search</h1>
+        <span id="mode-status-pill" class="status-pill">Demo</span>
+      </div>
+      <div class="topbar-tabs" role="tablist" aria-label="Workspace sections">
+        <button type="button" role="tab" id="tab-search" class="top-tab" aria-selected="true">Search</button>
+        <button type="button" role="tab" id="tab-analytics" class="top-tab" aria-selected="false">Analytics</button>
+        <button type="button" role="tab" id="tab-providers" class="top-tab" aria-selected="false">Providers</button>
+      </div>
+    </header>
+
+    <!-- VIEW 1: Search Chat -->
+    <main id="chat-view" class="chat-scroll">
+      <div class="chat-container">
+        <section id="welcome-hero" class="welcome-hero">
+          <div id="hero-logo" class="hero-logo" aria-hidden="true"></div>
+          <h2>Search with your chosen engine.</h2>
+          <p>Pick a search engine from the dropdown below and run your query, or switch to Analytics to compare engine performance by problem category.</p>
+        </section>
+
+        <section id="output" class="chat-thread" aria-live="polite"></section>
+      </div>
+    </main>
+
+    <!-- VIEW 2: Analytics & Benchmarks -->
+    <section id="analytics-view" class="chat-scroll" hidden>
+      <div class="chat-container analytics-container">
+        <div class="analytics-header">
+          <div>
+            <h2>Engine Analytics &amp; Benchmarks</h2>
+            <p class="analytics-sub">Compare search engines across benchmark score, relevance, freshness, latency, unique source coverage, and cost — filtered by problem category.</p>
+          </div>
+          <span class="badge demo" id="analytics-data-badge">Demo / Estimated Benchmark Data</span>
+        </div>
+
+        <div class="category-bar" role="tablist" aria-label="Problem category">
+          <button type="button" role="tab" class="cat-pill" data-cat="general_discovery" aria-selected="true">General Discovery</button>
+          <button type="button" role="tab" class="cat-pill" data-cat="research" aria-selected="false">Research</button>
+          <button type="button" role="tab" class="cat-pill" data-cat="technology" aria-selected="false">Technology</button>
+          <button type="button" role="tab" class="cat-pill" data-cat="news" aria-selected="false">News</button>
+          <button type="button" role="tab" class="cat-pill" data-cat="academic_content" aria-selected="false">Academic Content</button>
+        </div>
+
+        <!-- Best / Good / Least Podium -->
+        <div id="analytics-podium" class="podium-grid"></div>
+
+        <!-- Graph Section -->
+        <div class="graph-card">
+          <div class="graph-head">
+            <div>
+              <h3 id="graph-title">Engine Performance Graph</h3>
+              <p class="graph-sub" id="graph-sub">Ranked from Best to Least for the selected problem category.</p>
+            </div>
+            <div class="metric-tabs" role="tablist" aria-label="Graph metric">
+              <button type="button" class="metric-tab" data-metric="benchmark" aria-selected="true">Benchmark</button>
+              <button type="button" class="metric-tab" data-metric="relevance" aria-selected="false">Relevance</button>
+              <button type="button" class="metric-tab" data-metric="freshness" aria-selected="false">Freshness</button>
+              <button type="button" class="metric-tab" data-metric="latency" aria-selected="false">Latency</button>
+              <button type="button" class="metric-tab" data-metric="coverage" aria-selected="false">Unique Coverage</button>
+              <button type="button" class="metric-tab" data-metric="cost" aria-selected="false">Cost / 1k</button>
+            </div>
+          </div>
+          <div id="analytics-graph" class="analytics-graph"></div>
+        </div>
+
+        <!-- Detailed Metrics Table -->
+        <div class="table-wrap" id="analytics-table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: Providers & Connections -->
+    <section id="providers-panel" class="chat-scroll" hidden>
+      <div class="chat-container">
+        <div class="providers-head">
+          <div>
+            <h2>Providers &amp; Connections</h2>
+            <p class="providers-sub">Executable engines can be tested against live keys. Restricted or planned engines show their real integration status.</p>
+          </div>
+        </div>
+        <div id="provider-cards" class="cards"></div>
+      </div>
+    </section>
+
+    <!-- Sticky Bottom Chat Composer (only 1 dropdown: Search Engines) -->
+    <footer id="composer-dock" class="composer-dock">
+      <form id="composer" class="composer" autocomplete="off">
+        <div class="composer-input-wrap">
+          <label for="query" class="sr">Search query</label>
+          <textarea id="query" rows="2" maxlength="500" placeholder="Ask anything or enter a search query… (Enter to send, Shift+Enter for newline)" required></textarea>
+        </div>
+
+        <div class="row composer-controls">
+          <div class="selector" id="selector-wrap">
+            <button type="button" id="provider-button" aria-haspopup="listbox" aria-expanded="false">
+              <span class="logo" id="sel-logo"></span>
+              <span id="sel-name">Choose search engine</span>
+              <span class="caret">▾</span>
+            </button>
+            <ul id="provider-list" role="listbox" aria-label="Search engine" hidden></ul>
+          </div>
+
+          <div class="composer-submit-group">
+            <button type="button" id="cancel" class="cancel-btn" hidden>Stop</button>
+            <button type="submit" id="go" class="primary">Search</button>
+          </div>
+        </div>
+        <p class="privacy">Queries go only to your selected search engine. API keys remain on the server.</p>
+      </form>
+    </footer>
+  </div>
+</div>
+
 <script src="/app.js"></script>
 </body>
 </html>

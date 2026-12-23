@@ -37,8 +37,8 @@ STATIC = Path(__file__).parent / "static"
 MAX_BODY = 32 * 1024
 MAX_QUERY = 500
 FRESHNESS = {"day", "week", "month", "year"}
-CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
+CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
 
 
 class BadRequest(Exception):
@@ -197,6 +197,11 @@ def make_handler(app: ConsoleApp):
                 return self._static("index.html")
             if parts.path in ("/app.js", "/app.css"):
                 return self._static(parts.path[1:])
+            if parts.path.startswith("/logos/") and parts.path.endswith(".svg"):
+                name = parts.path[len("/logos/"):]
+                if "/" not in name and "\\" not in name and (STATIC / "logos" / name).is_file():
+                    return self._static(f"logos/{name}")
+                return self._json(404, {"error": "Not found"})
             if parts.path == "/api/providers":
                 return self._json(200, app.providers())
             if parts.path == "/api/estimate":
