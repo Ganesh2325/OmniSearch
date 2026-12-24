@@ -78,6 +78,7 @@ class ErrorKind(enum.StrEnum):
     NOT_CONFIGURED = "not_configured"
     CIRCUIT_OPEN = "circuit_open"
     PARSE = "parse"
+    NO_SEARCH_TOOL = "no_search_tool"  # the MCP server is reachable but offers nothing usable for search
 
 
 class ProviderError(Exception):

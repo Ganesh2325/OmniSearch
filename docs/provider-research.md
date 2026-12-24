@@ -71,3 +71,17 @@ python3 -m omnisearch.cli search --provider exa --json "multi-agent frameworks" 
 If a server's output is not parsed, send the raw output (it is in `provider_data.raw_output`) and the parser will be extended.
 
 **Cost over MCP:** keyless calls are the provider's free tier and priced at $0. Calls made with your own key are billed by the provider on your account, and the MCP reply carries no per-call cost, so they show as *unpriced* rather than guessed.
+
+## Google, DuckDuckGo, Yahoo pins (added 2026-12-24, URLs supplied by the project owner)
+
+This section replaces the "none pinned" rows above. The pages themselves returned 403 from the build sandbox, so facts come from search snippets.
+
+| Engine | URL | What is known | Not known |
+|---|---|---|---|
+| Google | `https://mcp.jojapi.com/googlesearch-api` | [docs.jojapi.com/consumers/mcp](https://docs.jojapi.com/consumers/mcp): stateless Streamable HTTP, `Authorization: Bearer jk_...`, tools are listed without a key and calls need one. Each API endpoint is one tool. | Tool names, parameters, output shape, price |
+| DuckDuckGo | `https://mcp.jojapi.com/duckduckgo` | Same gateway | Same |
+| Yahoo | `https://yahooslurp.seoapi.com/mcp` | [seoapi.com/yahooslurp](https://seoapi.com/yahooslurp/) describes an API that checks whether an IP belongs to Yahoo! Slurp, Yahoo's crawler. **Not web search.** | Whether the server lists any search tool |
+
+The JoJ listings are marketplace APIs by third-party providers. How they obtain results, and whether Google or DuckDuckGo permit it, is not established. That risk is the operator's.
+
+Check live: `mcp tools google`, `mcp tools duckduckgo`, `mcp tools yahoo`, then one search each.

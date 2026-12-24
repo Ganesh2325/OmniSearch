@@ -101,7 +101,7 @@ class ConsoleApp:
         self.telemetry.record(resp, CostInfo(c["amount_usd"], c["basis"]), mode, compare_id)
         if resp.status == ExecutionStatus.SUCCESS:
             self.tests[resp.provider] = (True, None)
-        elif resp.error_kind in (ErrorKind.AUTH, ErrorKind.UPSTREAM, ErrorKind.NETWORK, ErrorKind.TIMEOUT):
+        elif resp.error_kind in (ErrorKind.AUTH, ErrorKind.UPSTREAM, ErrorKind.NETWORK, ErrorKind.TIMEOUT, ErrorKind.NO_SEARCH_TOOL):
             self.tests[resp.provider] = (False, resp.error_kind)
 
     # ---- endpoints -----------------------------------------------------
@@ -118,6 +118,7 @@ class ConsoleApp:
                 "status": view.status.value, "status_detail": view.detail, "executable": a.executable,
                 "has_key": a.id in self.credentials, "keyless": a.info.credential_optional, "transport": transport,
                 "mcp_host": urlsplit(a.server.url).hostname if isinstance(a, McpSearchAdapter) and a.server.url else None,
+                "third_party": a.info.third_party, "key_variable": a.info.key_env or f"OMNISEARCH_KEY_{a.id.upper()}",
                 "docs_url": a.info.docs_url, "max_results_limit": a.info.max_results_limit, "rate_limit_note": a.info.rate_limit_note,
                 "supports_answer": "grounded_ai_answer" in {c.value for c in a.info.capabilities},
             })
@@ -170,8 +171,10 @@ class ConsoleApp:
             return {"ok": False, "message": adapter.info.status_reason or "Not available"}
         cred = self.credentials.get(pid)
         if cred is None and not adapter.info.credential_optional:
-            return {"ok": False, "message": f"No key set. Export OMNISEARCH_KEY_{pid.upper()} and restart."}
+            return {"ok": False, "message": f"No key set. Export {adapter.info.key_env or 'OMNISEARCH_KEY_' + pid.upper()} and restart."}
         ok, message, kind = asyncio.run(adapter.check_connection(cred))  # type: ignore[arg-type]
+        if ok and adapter.info.verify_by_search:
+            return {"ok": ok, "message": message}  # reachability alone must not mark it Available
         self.tests[pid] = (ok, kind)
         return {"ok": ok, "message": message}
 

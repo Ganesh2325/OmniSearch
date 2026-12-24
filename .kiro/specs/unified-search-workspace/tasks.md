@@ -2,7 +2,7 @@
 
 `[x]` = implemented and verified by the commands in `.kiro/steering/quality.md`. `[ ]` = not done. **Blocked** items need network access to package registries or provider documentation, which the build sandbox did not have (pip and npm returned 403, so FastAPI, SQLAlchemy, Next.js and React could not be installed or run).
 
-Verification at last update: `pytest` 258 passed, `ruff` clean, `mypy` clean (58 files), browser check 40/40 (`backend/tests/e2e/run_ui_check.sh`). Nothing has run against a live provider or the live MCP registry.
+Verification at last update: `pytest` 279 passed, `ruff` clean, `mypy` clean (58 files), browser check 49/49 (`backend/tests/e2e/run_ui_check.sh`). Nothing has run against a live provider or the live MCP registry.
 
 ## Phase 0: Audit and specification
 - [x] 0.1 Audit repository (empty, no commits). Greenfield.
@@ -42,7 +42,9 @@ Verification at last update: `pytest` 258 passed, `ruff` clean, `mypy` clean (58
 - [x] 2c.6 Google, DuckDuckGo, Yahoo as MCP slots with no server pinned (honest status and instructions).
 - [x] 2c.7 Demo mode, demo data and hardcoded analytics removed; analytics now come from a local SQLite record of real searches.
 - [ ] 2c.8 **Needs network** Run `mcp verify` and a real search against each live server; confirm tool names, parameters, auth header and output format; fill `verified_on`.
-- [ ] 2c.9 Choose and pin a licensed MCP server for Google, DuckDuckGo and Yahoo (a decision with terms-of-service implications).
+- [x] 2c.9 Pinned owner-supplied servers: JoJ API for Google and DuckDuckGo, seoapi.com for Yahoo (strict JSON parsing, no retries on metered calls, third-party disclosure, key redaction).
+- [ ] 2c.9b **Needs network and a key** Confirm tool names and output for Google and DuckDuckGo.
+- [ ] 2c.9c Yahoo: replace the pin with a real web-search server (the supplied one is a crawler IP checker).
 - [ ] 2c.10 Firecrawl scrape/crawl and Exa/Parallel fetch tools for extraction (Phase 7).
 
 ## Phase 3: Search execution

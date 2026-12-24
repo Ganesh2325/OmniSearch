@@ -71,8 +71,8 @@ def test_missing_key_is_skipped_not_called():
 
 def test_restricted_provider_is_skipped_with_reason():
     ex, t = make({})
-    resp = run(ex.execute("google", REQ, Credential("anything-12345")))
-    assert resp.status == ExecutionStatus.SKIPPED and "closed to new customers" in resp.error_message and t.requests == []
+    resp = run(ex.execute("bing", REQ, Credential("anything-12345")))
+    assert resp.status == ExecutionStatus.SKIPPED and "retired" in resp.error_message and t.requests == []
 
 
 def test_unknown_provider():

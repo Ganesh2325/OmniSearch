@@ -128,8 +128,8 @@ def test_explicitly_empty_results_are_a_real_empty_success(rig):
 
 
 def test_unavailable_providers_return_their_reason_and_are_not_recorded(rig):
-    _, d = rig.j("POST", "/api/search", {"provider": "google", "query": "q"})
-    assert d["status"] == "skipped" and d["results"] == [] and "No Google-published MCP server" in d["error_message"]
+    _, d = rig.j("POST", "/api/search", {"provider": "google", "query": "q"})  # this rig pins no Google server
+    assert d["status"] == "skipped" and d["results"] == [] and "No MCP server is pinned" in d["error_message"]
     assert rig.j("GET", "/api/analytics")[1]["total_requests"] == 0  # a call that never happened is not a measurement
 
 

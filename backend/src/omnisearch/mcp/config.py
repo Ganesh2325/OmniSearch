@@ -18,6 +18,8 @@ from urllib.parse import urlsplit
 
 DEFAULT_CONFIG = Path(os.environ.get("OMNISEARCH_MCP_CONFIG", Path(__file__).resolve().parents[3] / "config" / "mcp_servers.json"))
 _SECRETISH = re.compile(r"(key|token|secret|auth|password|pass)", re.I)
+_KEY_ENV = re.compile(r"^OMNISEARCH_KEY_[A-Z0-9_]+$")  # a config must not be able to send other env vars
+AUTO_SELECT = ("none", "single_query_tool", "search_named_only")
 _LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
@@ -44,6 +46,13 @@ class McpServerConfig:
     source: str = ""  # where the URL and tool names were taken from
     verified_on: str | None = None  # date the pin was last checked against the registry and a live server
     notes: str = ""
+    key_env: str | None = None  # shared key variable, e.g. OMNISEARCH_KEY_JOJAPI
+    json_only: bool = False  # accept only JSON results; never scrape links out of free text
+    auto_select: str = "none"  # none | single_query_tool | search_named_only
+    verify_by_search: bool = False
+    third_party: bool = False
+    metered: bool = False
+    timeout_s: float | None = None
 
     @property
     def configured(self) -> bool:
@@ -107,11 +116,20 @@ class McpConfig:
             if url:
                 url = validate_server_url(url, allow_loopback)
             auth = raw.get("auth") or {}
+            key_env = raw.get("key_env")
+            if key_env and not _KEY_ENV.match(key_env):
+                raise McpConfigError(f"{sid}: key_env must look like OMNISEARCH_KEY_NAME")
+            auto = raw.get("auto_select", "none")
+            if auto not in AUTO_SELECT:
+                raise McpConfigError(f"{sid}: auto_select must be one of {', '.join(AUTO_SELECT)}")
             servers[sid] = McpServerConfig(
                 id=sid, url=url, enabled=bool(raw.get("enabled", True)), keyless=bool(raw.get("keyless", False)),
                 auth=AuthConfig(auth.get("header", "Authorization"), auth.get("scheme", "Bearer")),
                 search_tools=tuple(raw.get("search_tools") or ()), fixed_args=dict(raw.get("fixed_args") or {}),
                 registry_name=raw.get("registry_name"), source=raw.get("source", ""), verified_on=raw.get("verified_on"), notes=raw.get("notes", ""),
+                key_env=key_env, json_only=bool(raw.get("json_only", False)), auto_select=auto,
+                verify_by_search=bool(raw.get("verify_by_search", False)), third_party=bool(raw.get("third_party", False)),
+                metered=bool(raw.get("metered", False)), timeout_s=raw.get("timeout_s"),
             )
         return cls(servers, p)
 
@@ -128,6 +146,9 @@ class McpConfig:
             "auth": {"header": server.auth.header, "scheme": server.auth.scheme},
             "search_tools": list(server.search_tools), "fixed_args": server.fixed_args, "registry_name": server.registry_name,
             "source": server.source, "verified_on": server.verified_on, "notes": server.notes,
+            "key_env": server.key_env, "json_only": server.json_only, "auto_select": server.auto_select,
+            "verify_by_search": server.verify_by_search, "third_party": server.third_party, "metered": server.metered,
+            "timeout_s": server.timeout_s,
         }
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")

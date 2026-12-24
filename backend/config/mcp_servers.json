@@ -2,31 +2,121 @@
   "_comment": "Pinned remote MCP servers. Search traffic goes ONLY to servers listed here. Find candidates with `python -m omnisearch.cli mcp search <engine>` (queries the official MCP registry), check them with `mcp verify`, and add them with `mcp pin`. Never put keys in a URL: keys come from OMNISEARCH_KEY_<ID> and are sent in the header named below. `verified_on` stays null until a pin has been checked against the registry and a live server.",
   "servers": {
     "exa": {
-      "url": "https://mcp.exa.ai/mcp", "enabled": true, "keyless": true,
-      "auth": {"header": "x-api-key", "scheme": ""},
-      "search_tools": ["web_search_exa", "web_search"], "fixed_args": {},
-      "registry_name": null, "verified_on": null,
+      "url": "https://mcp.exa.ai/mcp",
+      "enabled": true,
+      "keyless": true,
+      "auth": {
+        "header": "x-api-key",
+        "scheme": ""
+      },
+      "search_tools": [
+        "web_search_exa",
+        "web_search"
+      ],
+      "fixed_args": {},
+      "registry_name": null,
+      "verified_on": null,
       "source": "https://exa.ai/docs/get-started/exa-mcp",
       "notes": "Keyless at a free rate limit. The x-api-key header name and tool name are from Exa docs snippets and are not yet confirmed against a live server."
     },
     "parallel": {
-      "url": "https://mcp.parallel.ai/mcp", "enabled": true, "keyless": true,
-      "auth": {"header": "Authorization", "scheme": "Bearer"},
-      "search_tools": ["web_search"], "fixed_args": {},
-      "registry_name": null, "verified_on": null,
+      "url": "https://mcp.parallel.ai/mcp",
+      "enabled": true,
+      "keyless": true,
+      "auth": {
+        "header": "Authorization",
+        "scheme": "Bearer"
+      },
+      "search_tools": [
+        "web_search"
+      ],
+      "fixed_args": {},
+      "registry_name": null,
+      "verified_on": null,
       "source": "https://docs.parallel.ai/integrations/mcp/installation",
       "notes": "Keyless at lower rate limits; an API key is sent as a Bearer token (per Parallel docs). Tool name confirmed from docs snippets only."
     },
     "firecrawl": {
-      "url": "https://mcp.firecrawl.dev/v2/mcp", "enabled": true, "keyless": true,
-      "auth": {"header": "Authorization", "scheme": "Bearer"},
-      "search_tools": ["firecrawl_search", "search"], "fixed_args": {},
-      "registry_name": "io.github.firecrawl/firecrawl-mcp-server", "verified_on": null,
+      "url": "https://mcp.firecrawl.dev/v2/mcp",
+      "enabled": true,
+      "keyless": true,
+      "auth": {
+        "header": "Authorization",
+        "scheme": "Bearer"
+      },
+      "search_tools": [
+        "firecrawl_search",
+        "search"
+      ],
+      "fixed_args": {},
+      "registry_name": "io.github.firecrawl/firecrawl-mcp-server",
+      "verified_on": null,
       "source": "https://docs.firecrawl.dev/mcp-server",
       "notes": "Keyless access has shared limits. The registry name is from a registry search snippet; run `mcp verify` to confirm the URL is listed."
     },
-    "google": {"url": null, "enabled": true, "keyless": false, "search_tools": [], "source": "", "notes": "Nothing pinned. See the provider status message."},
-    "duckduckgo": {"url": null, "enabled": true, "keyless": false, "search_tools": [], "source": "", "notes": "Nothing pinned. See the provider status message."},
-    "yahoo": {"url": null, "enabled": true, "keyless": false, "search_tools": [], "source": "", "notes": "Nothing pinned. See the provider status message."}
+    "google": {
+      "url": "https://mcp.jojapi.com/googlesearch-api",
+      "enabled": true,
+      "keyless": false,
+      "auth": {
+        "header": "Authorization",
+        "scheme": "Bearer"
+      },
+      "key_env": "OMNISEARCH_KEY_JOJAPI",
+      "search_tools": [],
+      "auto_select": "single_query_tool",
+      "json_only": true,
+      "verify_by_search": true,
+      "third_party": true,
+      "metered": true,
+      "timeout_s": 30,
+      "fixed_args": {},
+      "registry_name": null,
+      "verified_on": null,
+      "source": "URL supplied by the project owner; auth from docs.jojapi.com/consumers/mcp",
+      "notes": "Third-party marketplace server. Stateless Streamable HTTP. Tool names not yet seen: check with `mcp tools`."
+    },
+    "duckduckgo": {
+      "url": "https://mcp.jojapi.com/duckduckgo",
+      "enabled": true,
+      "keyless": false,
+      "auth": {
+        "header": "Authorization",
+        "scheme": "Bearer"
+      },
+      "key_env": "OMNISEARCH_KEY_JOJAPI",
+      "search_tools": [],
+      "auto_select": "single_query_tool",
+      "json_only": true,
+      "verify_by_search": true,
+      "third_party": true,
+      "metered": true,
+      "timeout_s": 30,
+      "fixed_args": {},
+      "registry_name": null,
+      "verified_on": null,
+      "source": "URL supplied by the project owner; auth from docs.jojapi.com/consumers/mcp",
+      "notes": "Third-party marketplace server. Stateless Streamable HTTP. Tool names not yet seen: check with `mcp tools`."
+    },
+    "yahoo": {
+      "url": "https://yahooslurp.seoapi.com/mcp",
+      "enabled": true,
+      "keyless": true,
+      "auth": {
+        "header": "Authorization",
+        "scheme": "Bearer"
+      },
+      "search_tools": [],
+      "auto_select": "search_named_only",
+      "json_only": true,
+      "verify_by_search": true,
+      "third_party": true,
+      "metered": false,
+      "fixed_args": {},
+      "registry_name": null,
+      "verified_on": null,
+      "source": "URL supplied by the project owner",
+      "notes": "seoapi.com/yahooslurp describes a Yahoo crawler IP checker, not web search. Only a tool with 'search' in its name is ever called."
+    }
   }
 }

@@ -33,13 +33,27 @@ Notes on supervisors and workers.
 """
 
 
+GATEWAY_KEY = "jk_e2e_not_a_real_key"
+
+
+def _gateway(engine: str) -> FakeMcpServer:
+    """Behaves like an API-gateway MCP server: stateless, lists tools to anyone, needs the key to call."""
+    body = json.dumps({"results": [{"title": f"{engine} result one", "link": f"https://one.example/{engine}", "description": "First listing."}]})
+    return FakeMcpServer(tools=[search_tool("search", query_prop="q", limit_prop="num")], handlers={"search": lambda a: text_result(body)},
+                         stateless=True, key_for_calls=GATEWAY_KEY, server_name=f"fake-{engine}")
+
+
 def make_servers() -> dict[str, FakeMcpServer]:
     def exa(args):
         if "fail-exa" in str(args):
             return text_result("Rate limit exceeded", is_error=True)
         return text_result(EXA_TEXT)
 
+    ip_tool = {"name": "check_ip", "inputSchema": {"type": "object", "properties": {"ip": {"type": "string"}}, "required": ["ip"]}}
     return {
+        "/google": _gateway("google"),
+        "/duckduckgo": _gateway("duckduckgo"),
+        "/yahoo": FakeMcpServer(tools=[ip_tool], server_name="fake-slurp"),
         "/exa": FakeMcpServer(handlers={"web_search_exa": exa}, tools=[search_tool("web_search_exa")], server_name="fake-exa"),
         "/parallel": FakeMcpServer(handlers={"web_search": lambda a: text_result(PARALLEL_TEXT)}, sse=True, server_name="fake-parallel"),
         "/firecrawl": FakeMcpServer(tools=[search_tool("firecrawl_search")], handlers={"firecrawl_search": lambda a: text_result("No results found.")}, server_name="fake-firecrawl"),

@@ -31,7 +31,11 @@ class FakeMcpServer:
         sse: bool = False,
         require_header: tuple[str, str] | None = None,
         server_name: str = "fake-mcp",
+        stateless: bool = False,
+        key_for_calls: str | None = None,  # like an API gateway: tools are listed to anyone, calls need the key
     ) -> None:
+        self.stateless = stateless
+        self.key_for_calls = key_for_calls
         self.tools = tools if tools is not None else [search_tool()]
         self.handlers = handlers or {}
         self.sse = sse
@@ -75,11 +79,12 @@ class FakeMcpServer:
         if method == "initialize":
             self.initializations += 1
             return self._reply(rid, {"protocolVersion": PROTOCOL, "capabilities": {"tools": {}}, "serverInfo": {"name": self.server_name, "version": "1"}},
-                               headers={"Mcp-Session-Id": self.session_id})
+                               headers={} if self.stateless else {"Mcp-Session-Id": self.session_id})
         if method == "notifications/initialized":
-            assert hdrs.get("mcp-session-id") == self.session_id, "session id must accompany notifications"
+            assert self.stateless or hdrs.get("mcp-session-id") == self.session_id, "session id must accompany notifications"
             return HttpResponse(202, {}, b"")
-        assert hdrs.get("mcp-session-id") == self.session_id or self.expire_next_call, "session id missing"
+        assert self.stateless or hdrs.get("mcp-session-id") == self.session_id or self.expire_next_call, "session id missing"
+        assert hdrs.get("mcp-protocol-version") == PROTOCOL, "protocol version header required after initialize"
         if self.expire_next_call and method == "tools/call":
             self.expire_next_call = False
             self.session_id = f"sess-{self.initializations + 1}"
@@ -91,6 +96,8 @@ class FakeMcpServer:
         if method == "tools/call":
             p = body["params"]
             self.calls.append((p["name"], p["arguments"]))
+            if self.key_for_calls and hdrs.get("authorization") != f"Bearer {self.key_for_calls}":
+                return self._reply(rid, text_result("To call this API you need an API key. Sign up to get one.", is_error=False))
             handler = self.handlers.get(p["name"])
             if handler is None:
                 return self._reply(rid, error={"code": -32602, "message": "Unknown tool"})

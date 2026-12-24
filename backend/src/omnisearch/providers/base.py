@@ -95,6 +95,12 @@ class ProviderInfo:
     rate_limit_note: str | None = None
     requires_credential: bool = True
     credential_optional: bool = False  # works without a key (e.g. a keyless hosted MCP tier)
+    key_env: str | None = None  # environment variable holding the key, when not OMNISEARCH_KEY_<ID>
+    setup_note: str | None = None  # shown until the provider has been verified
+    verify_by_search: bool = False  # the server answers tools/list without a valid key, so only a search proves access
+    third_party: bool = False  # results come from a service not run by the named engine
+    metered: bool = False  # each call may be billed, so failed calls are not retried automatically
+    timeout_seconds: float | None = None
 
 
 class ProviderAdapter(ABC):

@@ -325,7 +325,16 @@ function closeList() {
   $("provider-button").setAttribute("aria-expanded", "false");
 }
 
+function renderPrivacy(p) {
+  const line = $("privacy");
+  if (!p) line.textContent = "API keys remain on the server.";
+  else if (p.third_party && !p.capabilities.length) line.textContent = "Your query is sent to " + p.mcp_host + " (a third-party service) only if it offers a web-search tool.";
+  else if (p.third_party) line.textContent = "Your query is sent to " + p.mcp_host + ", a third-party service that is not run by " + p.name.replace(" Search", "") + ". API keys remain on the server.";
+  else line.textContent = "Your query is sent to " + p.name + ". API keys remain on the server.";
+}
+
 function renderSelection() {
+  renderPrivacy(byId(state.selected));
   const p = byId(state.selected);
   $("sel-name").textContent = p ? p.name : "Choose search engine";
   const selLogo = $("sel-logo");
@@ -377,7 +386,8 @@ function providerBlock(resp, onRetry) {
     h("span", { class: "meta-pill" }, resp.metrics.latency_ms + " ms"),
     h("span", { class: "meta-pill" }, resp.results.length + " results"),
     h("span", { class: "meta-pill" }, costText(resp.cost)),
-    resp.provider_data && resp.provider_data.mcp_tool ? h("span", { class: "meta-pill" }, "via MCP · " + resp.provider_data.mcp_tool) : null
+    resp.provider_data && resp.provider_data.mcp_tool ? h("span", { class: "meta-pill" }, "via MCP · " + resp.provider_data.mcp_tool) : null,
+    resp.provider_data && resp.provider_data.third_party ? h("span", { class: "meta-pill third-party" }, "third party · " + resp.provider_data.mcp_host) : null
   );
   wrap.append(meta);
   if (resp.status !== "success") {
@@ -469,7 +479,7 @@ async function renderAnalytics() {
 function renderCards() {
   const box = $("provider-cards");
   box.replaceChildren();
-  const executableCount = state.providers.filter((p) => p.executable).length;
+  const executableCount = state.providers.filter((p) => p.executable && p.capabilities.length).length;
   $("provider-count-pill").textContent = executableCount + " / " + state.providers.length;
 
   for (const p of state.providers) {
@@ -480,7 +490,8 @@ function renderCards() {
       h("p", {}, p.category.replaceAll("_", " ")),
       h("p", {}, p.executable ? p.description : p.status_detail),
       p.executable && p.status_detail ? h("p", { class: "status-detail" }, p.status_detail) : null,
-      p.transport === "mcp" ? h("p", { class: "status-detail" }, "Connects through MCP at " + p.mcp_host + (p.keyless ? (p.has_key ? " (using your key)" : " (no key needed)") : "")) : null,
+      p.transport === "mcp" ? h("p", { class: "status-detail" }, "Connects through MCP at " + p.mcp_host + (p.has_key ? " (using your key)" : p.keyless ? " (no key needed)" : " (set " + p.key_variable + ")")) : null,
+      p.third_party ? h("p", { class: "status-detail third-party" }, "Third-party service: your queries go to " + p.mcp_host + ".") : null,
       h("div", { class: "caps" }, capBadges(p)),
       p.rate_limit_note ? h("p", {}, p.rate_limit_note) : null
     );
@@ -553,7 +564,9 @@ async function loadProviders() {
   const data = await api("/api/providers");
   state.providers = data.providers;
   if (!state.selected) {
-    state.selected = (state.providers.find((p) => p.executable && p.has_key) || state.providers.find((p) => p.executable))?.id || null;
+    // default to an engine that can actually run now: a saved key, else a keyless one with a search capability
+    const ready = (p) => p.executable && p.capabilities.length;
+    state.selected = (state.providers.find((p) => ready(p) && p.has_key) || state.providers.find((p) => ready(p) && p.keyless) || state.providers.find(ready))?.id || null;
   }
   renderSelector();
   renderCards();
