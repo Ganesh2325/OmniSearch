@@ -81,14 +81,21 @@ class ProviderRegistry:
         if not adapter.executable:
             return StatusView(info.default_status, info.status_reason or "")
         keyless_ok = info.credential_optional
+        variable = info.key_env or f"OMNISEARCH_KEY_{info.id.upper()}"
         if not state.has_credential and not keyless_ok:
-            return StatusView(ProviderStatus.API_KEY_REQUIRED, f"Set OMNISEARCH_KEY_{info.id.upper()} in your environment and restart the console.")
+            return StatusView(ProviderStatus.API_KEY_REQUIRED, f"Set {variable} in your environment and restart the console.")
         if state.last_test_ok is None:
+            if info.setup_note:
+                return StatusView(ProviderStatus.NOT_VERIFIED, info.setup_note)
             if keyless_ok:
                 return StatusView(ProviderStatus.NOT_VERIFIED, "Works without a key at lower limits. Not verified yet: run Test connection or a search.")
+            if info.verify_by_search:
+                return StatusView(ProviderStatus.NOT_VERIFIED, "Key saved. It is checked on your first search.")
             return StatusView(ProviderStatus.API_KEY_REQUIRED, "Key saved but not tested yet. Run Test connection.")
         if state.last_test_ok:
             return StatusView(ProviderStatus.AVAILABLE, "Verified by a successful connection or search.")
+        if state.last_test_error == ErrorKind.NO_SEARCH_TOOL:
+            return StatusView(ProviderStatus.LIMITED_CAPABILITY, "The pinned server does not offer a web-search tool OmniSearch can use.")
         if state.last_test_error in (ErrorKind.AUTH, ErrorKind.NOT_CONFIGURED):
             return StatusView(ProviderStatus.API_KEY_REQUIRED, "The provider rejected the credentials or requires a key for this use.")
         return StatusView(ProviderStatus.TEMPORARILY_UNAVAILABLE, "The last call failed. The provider may be down or rate limiting.")

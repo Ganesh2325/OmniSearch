@@ -26,14 +26,14 @@
 
   // ---- provider selector reflects real capability
   ok('11 providers listed', $$('#provider-list li').length === 11);
-  ok('6 unavailable providers are disabled (google, bing, yahoo, duckduckgo, xai, openai)', $$('#provider-list li[aria-disabled=true]').length === 6);
-  ok('Google explains why it cannot be used', $('#provider-list li[data-id=google]').textContent.includes('No Google-published MCP server'));
+  ok('3 unavailable providers are disabled (bing, xai, openai)', $$('#provider-list li[aria-disabled=true]').length === 3);
+  ok('Bing explains why it cannot be used', $('#provider-list li[data-id=bing]').textContent.includes('retired'));
   ok('keyless MCP providers start as "Not verified yet", never Available', $('#provider-list li[data-id=exa]').textContent.includes('Not verified yet') && $$('.badge.s-available').length === 0);
   ok('every provider row shows an official logo image', $$('#provider-list li img').length === 11 && $$('#provider-list li img').every((i) => i.getAttribute('src').startsWith('/logos/')));
   $('#provider-button').click();
   ok('dropdown opens', visible($('#provider-list')) && $('#provider-button').getAttribute('aria-expanded') === 'true');
-  $('#provider-list li[data-id=google]').click();
-  ok('a disabled provider cannot be selected', $('#sel-name').textContent !== 'Google Search');
+  $('#provider-list li[data-id=bing]').click();
+  ok('a disabled provider cannot be selected', $('#sel-name').textContent !== 'Microsoft Bing');
   await choose('exa');
   ok('selecting Exa updates the composer', $('#sel-name').textContent === 'Exa' && !visible($('#provider-list')));
 
@@ -68,6 +68,19 @@
   await choose('brave');
   ok('a keyed provider without a key explains the missing key', await search('anything', () => lastTurn().querySelector('.error')) && /api key/i.test(lastTurn().textContent));
 
+  // ---- third-party gateway engines
+  for (const [id, label] of [['google', 'Google Search'], ['duckduckgo', 'DuckDuckGo']]) {
+    await choose(id);
+    ok(label + ': composer discloses the third-party host before searching', $('#privacy').textContent.includes('third-party service') && $('#privacy').textContent.includes('127.0.0.1'));
+    ok(label + ': search returns the gateway result', await search('agent frameworks', () => lastTurn().querySelector('.result')));
+    ok(label + ': result link and third-party label', lastTurn().querySelector('.result h3 a').href === 'https://one.example/' + id && lastTurn().textContent.includes('third party'));
+  }
+
+  // ---- the Yahoo pin offers no search tool
+  await choose('yahoo');
+  ok('Yahoo explains its server has no web-search tool', await search('private words', () => lastTurn().querySelector('.error')) && lastTurn().textContent.includes('check_ip'));
+  ok('Yahoo shows no results and drops to Limited capability', !lastTurn().querySelector('.result') && await waitFor(() => $('#provider-list li[data-id=yahoo]').textContent.includes('Limited capability')));
+
   // ---- analytics are measured, not invented
   $('#nav-analytics').click();
   ok('analytics table built from the searches just run', await waitFor(() => $('#analytics-table-wrap table')));
@@ -89,7 +102,8 @@
   const exaCard = $$('#provider-cards .card').find((c) => c.querySelector('h3').textContent.includes('Exa'));
   ok('Exa card shows MCP host, keyless, and its verified status', exaCard.textContent.includes('Connects through MCP at 127.0.0.1') && exaCard.textContent.includes('no key needed') && exaCard.textContent.includes('Available'));
   const googleCard = $$('#provider-cards .card').find((c) => c.querySelector('h3').textContent.includes('Google'));
-  ok('Google card states it has no MCP server and is not available', googleCard.textContent.includes('No Google-published MCP server') && !googleCard.querySelector('button'));
+  ok('Google card names the third party and is Available after its real search', googleCard.textContent.includes('Third-party service') && googleCard.textContent.includes('Available'));
+  ok('the key never appears in the page', !document.documentElement.outerHTML.includes('jk_e2e'));
   const parCard = $$('#provider-cards .card').find((c) => c.querySelector('h3').textContent.includes('Parallel'));
   parCard.querySelector('button').click();
   ok('Test connection reports a real handshake', await waitFor(() => parCard.textContent.includes('Connected (keyless)') || $$('#provider-cards .card').some((c) => c.textContent.includes('Parallel') && c.textContent.includes('Connected (keyless)'))));

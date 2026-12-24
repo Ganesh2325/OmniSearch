@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import AsyncIterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from omnisearch.domain.models import (
     ErrorKind,
@@ -35,6 +35,7 @@ _STATUS_FOR_KIND = {
     ErrorKind.CIRCUIT_OPEN: ExecutionStatus.SKIPPED,
     ErrorKind.NOT_CONFIGURED: ExecutionStatus.SKIPPED,
     ErrorKind.UNSUPPORTED: ExecutionStatus.SKIPPED,
+    ErrorKind.NO_SEARCH_TOOL: ExecutionStatus.SKIPPED,
 }
 
 
@@ -75,7 +76,10 @@ class SearchExecutor:
                 0, 0,
             )
 
-        timeout = self._config.timeout_per_provider
+        timeout = adapter.info.timeout_seconds or self._config.timeout_per_provider
+        policy = self._config.retry
+        if adapter.info.metered:  # a retry after a timeout or server error could bill the same search twice
+            policy = replace(policy, max_attempts=1)
 
         async def attempt() -> ProviderResponse:
             try:
@@ -84,7 +88,7 @@ class SearchExecutor:
                 raise ProviderError(ErrorKind.TIMEOUT, f"{adapter.info.name} timed out") from exc
 
         try:
-            response, attempts = await with_retries(attempt, self._config.retry, sleep=self._sleep)
+            response, attempts = await with_retries(attempt, policy, sleep=self._sleep)
         except ProviderError as err:
             self._breaker.record_failure(provider_id, err.kind)
             elapsed = int((time.perf_counter() - started) * 1000)
@@ -141,5 +145,7 @@ def _failure(provider_id: str, request: SearchRequest, err: ProviderError, elaps
 
 def _no_usage(err: ProviderError):
     """A request that never reached the provider (or was rejected before billing) is not billed."""
-    reached_provider = err.kind in (ErrorKind.UPSTREAM, ErrorKind.TIMEOUT, ErrorKind.PARSE) and err.status_code is not None
+    reached_provider = getattr(err, "reached_provider", False) or (
+        err.kind in (ErrorKind.UPSTREAM, ErrorKind.TIMEOUT, ErrorKind.PARSE) and err.status_code is not None
+    )
     return Usage(requests=1 if reached_provider else 0)

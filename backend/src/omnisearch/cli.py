@@ -22,7 +22,7 @@ import asyncio
 import json
 import os
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from omnisearch.analysis.compare import compare_responses
@@ -46,7 +46,8 @@ def load_credentials(registry: ProviderRegistry, env: dict[str, str] | None = No
     env = env if env is not None else dict(os.environ)
     creds: dict[str, Credential] = {}
     for pid in registry.ids():
-        raw = env.get(f"OMNISEARCH_KEY_{pid.upper()}", "").strip()
+        shared = registry.get(pid).info.key_env  # e.g. one marketplace key for several engines
+        raw = env.get(f"OMNISEARCH_KEY_{pid.upper()}", "").strip() or (env.get(shared, "").strip() if shared else "")
         if raw:
             creds[pid] = Credential(raw)
     return creds
@@ -196,6 +197,14 @@ async def _run_mcp(args: argparse.Namespace, registry: ProviderRegistry, creds: 
                 bad += 0 if ok else 1
                 print(f"{c.id:11} {'OK  ' if ok else 'FAIL'} {msg}")
             return 1 if bad else 0
+        if args.mcp_cmd == "set-tool":
+            current = cfg_store.get(args.id)
+            if not current.url:
+                print(f"{args.id} has no MCP server pinned.")
+                return 1
+            cfg_store.pin(replace(current, search_tools=(args.tool,)), allow_loopback=os.environ.get("OMNISEARCH_ALLOW_LOOPBACK_MCP") == "1")
+            print(f"{args.id} will now use the tool '{args.tool}'. Restart the console.")
+            return 0
         if args.mcp_cmd == "pin":
             found = [e for e in await reg.search(args.registry_name, 20) if e.name == args.registry_name]
             if not found:
@@ -253,6 +262,9 @@ def main(argv: list[str] | None = None) -> int:
     mt = msub.add_parser("tools")
     mt.add_argument("id")
     msub.add_parser("verify")
+    mset = msub.add_parser("set-tool")
+    mset.add_argument("id")
+    mset.add_argument("tool")
     mp = msub.add_parser("pin")
     mp.add_argument("id")
     mp.add_argument("--registry-name", required=True)

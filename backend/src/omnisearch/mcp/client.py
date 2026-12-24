@@ -74,6 +74,7 @@ class McpClient:
         self._timeout = timeout
         self._next_id = 0
         self._session_id: str | None = None
+        self._initialized = False  # stateless servers never issue a session id
         self._tools: dict[str, ToolInfo] | None = None
         self._lock = asyncio.Lock()
         self.server_info: dict[str, Any] = {}
@@ -84,6 +85,7 @@ class McpClient:
         h = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", **self._headers}
         if self._session_id:
             h["Mcp-Session-Id"] = self._session_id
+        if self._initialized:
             h["MCP-Protocol-Version"] = PROTOCOL_VERSION
         return h
 
@@ -127,9 +129,11 @@ class McpClient:
     # ---- protocol ------------------------------------------------------
     async def initialize(self) -> None:
         self._session_id = None
+        self._initialized = False
         result = await self._rpc("initialize", {"protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": CLIENT_INFO})
         info = result.get("serverInfo")
         self.server_info = info if isinstance(info, dict) else {}
+        self._initialized = True
         await self._notify("notifications/initialized")
 
     async def list_tools(self) -> dict[str, ToolInfo]:
@@ -176,6 +180,7 @@ class McpClient:
         """Drop the cached session so the next call re-initializes."""
         self._tools = None
         self._session_id = None
+        self._initialized = False
 
 
 class _SessionExpired(Exception):

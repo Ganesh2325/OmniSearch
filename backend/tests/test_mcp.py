@@ -246,7 +246,7 @@ def test_missing_search_tool_lists_what_the_server_has():
     server = FakeMcpServer(tools=[search_tool("other_tool")])
     with pytest.raises(ProviderError) as e:
         run(adapter_for(ExaAdapter, server).search(SearchRequest(query="q"), None))
-    assert e.value.kind == ErrorKind.UNSUPPORTED and "other_tool" in e.value.message and not e.value.retryable
+    assert e.value.kind == ErrorKind.NO_SEARCH_TOOL and "other_tool" in e.value.message and not e.value.retryable
 
 
 @pytest.mark.parametrize("text,kind", [("Rate limit exceeded, retry later", ErrorKind.RATE_LIMIT), ("Unauthorized: invalid API key", ErrorKind.AUTH), ("boom", ErrorKind.UPSTREAM)])
@@ -287,7 +287,7 @@ def test_connection_check_reports_tools_and_failures():
     ok, msg, kind = run(adapter_for(ExaAdapter, bad).check_connection(None))
     assert not ok and kind == ErrorKind.UPSTREAM
     ok, msg, kind = run(adapter_for(ExaAdapter, FakeMcpServer(tools=[search_tool("zzz")])).check_connection(None))
-    assert not ok and kind == ErrorKind.UNSUPPORTED
+    assert not ok and kind == ErrorKind.NO_SEARCH_TOOL
 
 
 def test_unpinned_engines_are_not_searchable_and_say_why():
@@ -296,7 +296,7 @@ def test_unpinned_engines_are_not_searchable_and_say_why():
         a = reg.get(pid)
         assert not a.executable and a.info.capabilities == frozenset()
         v = reg.status(pid, ConnectionState(has_credential=True, last_test_ok=True))
-        assert v.status != ProviderStatus.AVAILABLE and "mcp search" in v.detail
+        assert v.status != ProviderStatus.AVAILABLE and "No MCP server is pinned" in v.detail
         with pytest.raises(ProviderError) as e:
             run(a.search(SearchRequest(query="q"), Credential("k" * 12)))
         assert e.value.kind == ErrorKind.UNSUPPORTED
@@ -344,8 +344,12 @@ def test_shipped_config_is_valid_and_honest():
         s = cfg.get(sid)
         assert s.configured and s.keyless and s.url.startswith("https://") and s.search_tools and s.source
         assert s.verified_on is None  # nothing is claimed as verified until checked against a live server
-    for sid in ("google", "duckduckgo", "yahoo"):
-        assert not cfg.get(sid).configured
+    for sid in ("google", "duckduckgo"):
+        s = cfg.get(sid)
+        assert s.url.startswith("https://mcp.jojapi.com/") and s.key_env == "OMNISEARCH_KEY_JOJAPI" and not s.keyless
+        assert s.third_party and s.metered and s.json_only and s.verify_by_search and s.verified_on is None
+    y = cfg.get("yahoo")
+    assert y.url == "https://yahooslurp.seoapi.com/mcp" and y.auto_select == "search_named_only" and y.third_party and y.verified_on is None
 
 
 def test_pin_round_trip_writes_atomically(tmp_path):

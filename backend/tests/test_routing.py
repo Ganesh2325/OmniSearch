@@ -89,8 +89,8 @@ def test_unauthorized_provider_is_never_recommended_for_execution():
 
 
 def test_restricted_providers_are_never_recommended():
-    rec = recommend(classify_rules("what is photosynthesis"), profiles(connected=("google", "bing", "brave")))
-    assert all(r.provider_id not in ("google", "bing", "yahoo", "duckduckgo") for r in (*rec.recommended, *rec.suitable_but_unavailable))
+    rec = recommend(classify_rules("what is photosynthesis"), profiles(connected=("bing", "xai", "brave")))
+    assert all(r.provider_id not in ("bing", "xai", "openai", "yahoo") for r in (*rec.recommended, *rec.suitable_but_unavailable))
 
 
 def test_benchmark_data_only_counts_with_enough_samples():

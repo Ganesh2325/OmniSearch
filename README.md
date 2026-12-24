@@ -8,7 +8,8 @@ A unified search workspace: pick a search provider in the composer, run a query,
 |---|---|
 | Exa, Parallel, Firecrawl search through their **hosted MCP servers** | Built. Keyless tier works without an API key. Tested against a fake MCP server over real HTTP, **not yet against the live servers**. |
 | Brave, Tavily through their REST APIs | Built. Need keys. Tested against fixtures only. |
-| Google, DuckDuckGo, Yahoo through MCP | Slots exist but **no server is pinned**. See "Engines without an MCP server" below. |
+| Google, DuckDuckGo through **JoJ API** MCP servers (third party) | Pinned. Need a JoJ API key. Not yet run against the live servers. |
+| Yahoo | Pinned to the URL supplied, but seoapi.com describes it as a Yahoo **crawler IP checker**, not web search. Expected to return no results. |
 | Bing, xAI, OpenAI | Not available. Statuses explain why. |
 | MCP client, registry lookup, pinning, parsing | Built and tested |
 | Concurrent compare, retries, circuit breaker, quotas | Built and tested |
@@ -31,19 +32,19 @@ Optional keys (never commit them): `export OMNISEARCH_KEY_BRAVE=...`, `OMNISEARC
 
 The console binds to 127.0.0.1, checks Host and Origin, accepts JSON POSTs only, renders provider text as plain text, and never sends keys to the browser. Searches are recorded in `~/.omnisearch/telemetry.sqlite3` (provider, status, latency, result count, cost; **no query text**). Use **Analytics → Clear data** to delete it.
 
-## Engines without an MCP server
-
-Google, DuckDuckGo and Yahoo show *why* they are unavailable. To enable one you pick a server yourself, because the choice carries terms-of-service risk:
+## Google, DuckDuckGo and Yahoo
 
 ```bash
-cd backend && export PYTHONPATH=src
-python3 -m omnisearch.cli mcp search duckduckgo          # query the official MCP registry
-python3 -m omnisearch.cli mcp pin duckduckgo --registry-name NAME --url URL --search-tool TOOL   # review, then add --yes
-python3 -m omnisearch.cli mcp tools duckduckgo           # confirm the real tool names and parameters
-python3 -m omnisearch.cli mcp verify                     # check every pin against the registry
+export OMNISEARCH_KEY_JOJAPI=jk_...      # from your jojapi.com account; covers Google and DuckDuckGo
+cd backend && PYTHONPATH=src python3 -m omnisearch.web
 ```
 
-`pin` refuses a URL that the registry does not list for that server, and writes nothing without `--yes`. Only hosted (HTTPS) servers are supported. Many DuckDuckGo servers scrape its HTML pages, which DuckDuckGo does not license, and Google's Custom Search API closes on 2027-01-01. Prefer a server that reaches these engines through a licensed provider.
+- Queries for these engines go to **mcp.jojapi.com** or **yahooslurp.seoapi.com**, third parties that are not Google, DuckDuckGo or Yahoo. The composer says so before you search. Check their terms and pricing before use.
+- A provider turns **Available** only after a real search succeeds (these servers list tools without checking the key). Failed calls are not retried, to avoid double billing.
+- If the tool cannot be identified, the error lists what the server offers. Pick one with `python3 -m omnisearch.cli mcp set-tool google TOOL`, then restart. `mcp tools google` shows each tool's parameters.
+- **Yahoo:** only a tool with "search" in its name is ever called, so your query is not sent to an IP checker. You need a real Yahoo web-search MCP server to get results.
+
+To pin a different server, use `mcp search`, `mcp pin` and `mcp verify` (official MCP registry).
 
 ## Command line
 
@@ -61,7 +62,7 @@ cd backend
 python3 -m pytest tests -q              # no network
 ruff check src tests
 python3 -m mypy src --ignore-missing-imports
-tests/e2e/run_ui_check.sh               # 40 browser checks against a loopback MCP server (needs Chromium + agent-browser)
+tests/e2e/run_ui_check.sh               # 49 browser checks against a loopback MCP server (needs Chromium + agent-browser)
 ```
 
 ## Documents

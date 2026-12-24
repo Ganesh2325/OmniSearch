@@ -204,8 +204,103 @@ def tool_error_text(result: dict[str, Any]) -> str | None:
     return None
 
 
-def parse_tool_result(result: dict[str, Any], max_results: int) -> list[SearchResult]:
-    """Returns results, or raises ``ProviderError(PARSE)`` with the raw output attached as ``.raw``."""
+_AUTH_WORDS = ("api key", "api-key", "apikey", "unauthor", "forbidden", "subscri", "sign up", "payment required", "insufficient", "invalid key")
+_RATE_WORDS = ("rate limit", "too many requests", "quota")
+
+
+def classify_message(text: str) -> ErrorKind:
+    low = text.lower()
+    if any(w in low for w in _RATE_WORDS):
+        return ErrorKind.RATE_LIMIT
+    if any(w in low for w in _AUTH_WORDS):
+        return ErrorKind.AUTH
+    return ErrorKind.UPSTREAM
+
+
+def _decode_json(text: str) -> Any:
+    """JSON from a text block, allowing a short preamble such as ``HTTP 200``."""
+    stripped = text.strip()
+    starts = [i for i in (stripped.find("{"), stripped.find("[")) if 0 <= i <= 200]
+    if not starts:
+        return None
+    try:
+        value, _ = json.JSONDecoder().raw_decode(stripped[min(starts):])
+    except json.JSONDecodeError:
+        return None
+    return value
+
+
+def _error_envelope(obj: Any) -> str | None:
+    """An error object must be reported as an error, even if it happens to carry links."""
+    if not isinstance(obj, dict) or any(isinstance(obj.get(k), list) and obj.get(k) for k in LIST_KEYS):
+        return None
+    failed = obj.get("success") is False or str(obj.get("status", "")).lower() == "error"
+    for key in ("error", "message", "detail"):
+        value = obj.get(key)
+        if isinstance(value, dict):
+            value = value.get("message") or value.get("detail")
+        if isinstance(value, str) and value and (failed or key == "error" or classify_message(value) != ErrorKind.UPSTREAM):
+            return value[:300]
+    return "the server reported a failure" if failed else None
+
+
+def _has_empty_result_list(obj: Any) -> bool:
+    if isinstance(obj, dict):
+        if any(obj.get(k) == [] for k in LIST_KEYS):
+            return True
+        return any(_has_empty_result_list(v) for v in obj.values())
+    return False
+
+
+def _parse_json_only(result: dict[str, Any], max_results: int) -> list[SearchResult]:
+    payloads = [result["structuredContent"]] if result.get("structuredContent") is not None else []
+    payloads += [v for v in (_decode_json(t) for t in _texts(result)) if v is not None]
+    for payload in payloads:
+        message = _error_envelope(payload)
+        if message:
+            kind = classify_message(message)
+            raise ProviderError(kind, f"The search service returned an error: {message}", retryable=kind == ErrorKind.RATE_LIMIT)
+    for payload in payloads:
+        results = _build(_find_result_list(payload) or [], max_results)
+        if results:
+            return results
+    if any(_has_empty_result_list(p) for p in payloads):
+        return []
+    joined = " ".join(_texts(result))
+    if not payloads and classify_message(joined) != ErrorKind.UPSTREAM:
+        kind = classify_message(joined)
+        raise ProviderError(kind, f"The search service did not run the search: {joined[:300]}", retryable=False)
+    raise _unreadable(result)
+
+
+def _build(items: list[dict], max_results: int) -> list[SearchResult]:
+    results: list[SearchResult] = []
+    seen: set[str] = set()
+    for item in items:
+        r = _from_object(item, len(results) + 1)
+        if r and r.url not in seen:
+            seen.add(r.url)
+            results.append(r)
+        if len(results) >= max_results:
+            break
+    return results
+
+
+def _unreadable(result: dict[str, Any]) -> ProviderError:
+    err = ProviderError(
+        ErrorKind.PARSE,
+        "Could not read search results from this MCP server's output. The raw output was kept for inspection.",
+        retryable=False,
+    )
+    err.raw = raw_output(result)  # type: ignore[attr-defined]
+    return err
+
+
+def parse_tool_result(result: dict[str, Any], max_results: int, json_only: bool = False) -> list[SearchResult]:
+    """Returns results, or raises ``ProviderError``. ``json_only`` is for API gateways, whose free-text replies
+    (sign-up instructions, error pages) must never be turned into "results"."""
+    if json_only:
+        return _parse_json_only(result, max_results)
     candidates: list[list[dict]] = []
     if result.get("structuredContent") is not None:
         found = _find_result_list(result["structuredContent"])
@@ -228,23 +323,9 @@ def parse_tool_result(result: dict[str, Any], max_results: int) -> list[SearchRe
             if items:
                 candidates.append(items)
     for items in candidates:
-        results: list[SearchResult] = []
-        seen: set[str] = set()
-        for item in items:
-            r = _from_object(item, len(results) + 1)
-            if r and r.url not in seen:
-                seen.add(r.url)
-                results.append(r)
-            if len(results) >= max_results:
-                break
+        results = _build(items, max_results)
         if results:
             return results
     if len(joined) < 300 and _NO_RESULTS.search(joined):
         return []  # the server said, in so many words, that nothing matched
-    err = ProviderError(
-        ErrorKind.PARSE,
-        "Could not read search results from this MCP server's output. The raw output was kept for inspection.",
-        retryable=False,
-    )
-    err.raw = raw_output(result)  # type: ignore[attr-defined]
-    raise err
+    raise _unreadable(result)
