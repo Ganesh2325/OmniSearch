@@ -23,7 +23,7 @@ def cost_view(book: PriceBook, resp: ProviderResponse) -> dict[str, Any]:
     }
 
 
-def response_view(resp: ProviderResponse, book: PriceBook, demo: bool) -> dict[str, Any]:
+def response_view(resp: ProviderResponse, book: PriceBook) -> dict[str, Any]:
     return {
         "provider": resp.provider,
         "query": resp.query,
@@ -32,7 +32,6 @@ def response_view(resp: ProviderResponse, book: PriceBook, demo: bool) -> dict[s
         "status": resp.status.value,
         "error_kind": resp.error_kind.value if resp.error_kind else None,
         "error_message": resp.error_message,
-        "is_demo": demo or resp.is_demo,
         "results": [
             {"rank": r.rank, "title": r.title, "url": r.url, "display_url": r.display_url, "snippet": r.snippet, "published_at": r.published_at,
              "favicon_url": r.favicon_url, "source_domain": r.source_domain, "highlights": r.highlights, "score": r.score, "metadata": r.metadata}

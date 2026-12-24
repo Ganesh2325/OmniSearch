@@ -14,42 +14,6 @@
       "notes": "Search plan, $5 per 1,000 requests. Verified from a brave.com blog statement; confirm against the API dashboard plan page."
     },
     {
-      "provider": "exa",
-      "product": "exa_search_lite",
-      "billing_unit": "request",
-      "unit_price": "0.004",
-      "currency": "USD",
-      "effective_date": "2026-01-01",
-      "source_url": "https://exa.ai/pricing",
-      "last_verified": "2026-12-23",
-      "pricing_type": "official",
-      "notes": "Contents (highlights) are included for up to 10 results per search."
-    },
-    {
-      "provider": "exa",
-      "product": "exa_search_auto",
-      "billing_unit": "request",
-      "unit_price": "0.007",
-      "currency": "USD",
-      "effective_date": "2026-01-01",
-      "source_url": "https://exa.ai/pricing",
-      "last_verified": "2026-12-23",
-      "pricing_type": "official",
-      "notes": "Default type used by OmniSearch. Exa also returns costDollars in each response; that value takes precedence."
-    },
-    {
-      "provider": "exa",
-      "product": "exa_search_deep",
-      "billing_unit": "request",
-      "unit_price": "0.012",
-      "currency": "USD",
-      "effective_date": "2026-01-01",
-      "source_url": "https://exa.ai/pricing",
-      "last_verified": "2026-12-23",
-      "pricing_type": "official",
-      "notes": ""
-    },
-    {
       "provider": "tavily",
       "product": "tavily_search_basic",
       "billing_unit": "credit",
@@ -74,28 +38,40 @@
       "notes": "Advanced search consumes 2 credits per request (docs.tavily.com/documentation/api-credits)."
     },
     {
-      "provider": "parallel",
-      "product": "parallel_search_fast",
+      "provider": "exa",
+      "product": "exa_mcp_free",
       "billing_unit": "request",
-      "unit_price": "0.001",
+      "unit_price": "0",
       "currency": "USD",
       "effective_date": "2026-01-01",
-      "source_url": "https://docs.parallel.ai/getting-started/pricing",
-      "last_verified": "2026-12-23",
+      "source_url": "https://exa.ai/docs/get-started/exa-mcp",
+      "last_verified": "2026-12-24",
       "pricing_type": "official",
-      "notes": "Includes 10 results per request; additional results $1 per 1,000 (not modelled)."
+      "notes": "Keyless MCP use is Exa's free tier at a free rate limit. Calls made with your own key are billed by the provider on your account and the MCP reply reports no cost, so they are shown as unpriced."
     },
     {
       "provider": "parallel",
-      "product": "parallel_search_basic",
+      "product": "parallel_mcp_free",
       "billing_unit": "request",
-      "unit_price": "0.005",
+      "unit_price": "0",
       "currency": "USD",
       "effective_date": "2026-01-01",
-      "source_url": "https://docs.parallel.ai/getting-started/pricing",
-      "last_verified": "2026-12-23",
+      "source_url": "https://docs.parallel.ai/integrations/mcp/quickstart",
+      "last_verified": "2026-12-24",
       "pricing_type": "official",
-      "notes": ""
+      "notes": "Keyless MCP use is free at lower rate limits. Calls made with your own key are billed by the provider on your account and the MCP reply reports no cost, so they are shown as unpriced."
+    },
+    {
+      "provider": "firecrawl",
+      "product": "firecrawl_mcp_free",
+      "billing_unit": "request",
+      "unit_price": "0",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://docs.firecrawl.dev/mcp-server",
+      "last_verified": "2026-12-24",
+      "pricing_type": "official",
+      "notes": "Keyless MCP use has shared limits and no charge. Calls made with your own key are billed by the provider on your account and the MCP reply reports no cost, so they are shown as unpriced."
     }
   ],
   "fx": {

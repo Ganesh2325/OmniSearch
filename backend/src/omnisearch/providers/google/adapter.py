@@ -1,26 +1,25 @@
-"""Google Search: no permitted full-web integration is available to new customers.
+"""Google Search through an MCP server, once one is pinned.
 
-Verified from Google's Custom Search JSON API overview (developers.google.com/custom-search/v1/overview):
-the API is closed to new customers and existing customers must migrate by 2027-01-01. Vertex AI Search
-covers up to 50 domains only; full-web search requires contacting Google. Scraping google.com is not done.
-"""
+No Google-published MCP server for web search was found. Google's Custom Search JSON API is closed to new
+customers and shuts down 2027-01-01, so MCP servers that wrap it are not usable for new projects. A pinned
+server must be one you have reviewed and that reaches Google results through a licensed route."""
 
-from omnisearch.domain.models import ProviderCategory, ProviderStatus
-from omnisearch.providers.base import ProviderInfo, RestrictedAdapter
+from omnisearch.domain.models import Capability, ProviderCategory, ProviderStatus
+from omnisearch.mcp.adapter import McpSearchAdapter
+from omnisearch.providers.base import ProviderInfo
 
 
-class GoogleAdapter(RestrictedAdapter):
-    info = ProviderInfo(
-        id="google",
-        name="Google Search",
-        category=ProviderCategory.TRADITIONAL,
-        description="Google web index.",
-        capabilities=frozenset(),  # nothing is executable, so nothing is advertised
-        docs_url="https://developers.google.com/custom-search/v1/overview",
+class GoogleAdapter(McpSearchAdapter):
+    server_id = "google"
+    base_info = ProviderInfo(
+        id="google", name="Google Search", category=ProviderCategory.TRADITIONAL,
+        description="Google results through a pinned MCP server.",
+        capabilities=frozenset({Capability.RAW_WEB_RESULTS}), docs_url="https://developers.google.com/custom-search/v1/overview",
         default_status=ProviderStatus.INTEGRATION_RESTRICTED,
         status_reason=(
-            "Google's Custom Search JSON API is closed to new customers and shuts down on 2027-01-01. "
-            "Full-web search requires a direct agreement with Google. OmniSearch does not scrape Google results."
+            "No Google-published MCP server for web search exists. Google's Custom Search JSON API is closed to new customers "
+            "and shuts down on 2027-01-01, so MCP servers wrapping it will stop working. To enable Google, review a server from "
+            "the official MCP registry that reaches Google through a licensed provider, then pin it: "
+            "`python -m omnisearch.cli mcp search google`."
         ),
-        requires_credential=False,
     )

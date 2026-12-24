@@ -9,7 +9,7 @@ OmniSearch is a unified search workspace. The user picks a search provider in th
 - Never show a fake "Connected" status. `available` requires a saved key and a passing connection test. Providers with no legitimate API show their real status: `integration_restricted`, `partner_integration_required`, `limited_capability`, `coming_soon`.
 - Never scrape a provider's public results page. Never bypass authentication, paywalls or anti-bot controls.
 - Show only the filters a provider supports (`ProviderInfo.supported_filters`).
-- Analytics must come from stored measurements or be labelled demonstration data. Keep relevance, accuracy, cost and speed as separate dimensions. Distinguish live operational data from benchmark data.
+- Analytics must come from stored measurements. No demo or sample data is shown anywhere. Keep relevance, accuracy, cost and speed as separate dimensions. Distinguish live operational data from benchmark data.
 - Manual provider choice always overrides recommendations. Recommendations never auto-execute.
 - Disclose that queries are sent to the selected external provider.
 

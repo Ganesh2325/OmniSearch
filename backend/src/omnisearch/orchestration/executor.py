@@ -126,6 +126,7 @@ class SearchExecutor:
 
 
 def _failure(provider_id: str, request: SearchRequest, err: ProviderError, elapsed_ms: int, attempts: int) -> ProviderResponse:
+    raw = getattr(err, "raw", None)
     return ProviderResponse(
         provider=provider_id,
         query=request.query,
@@ -134,6 +135,7 @@ def _failure(provider_id: str, request: SearchRequest, err: ProviderError, elaps
         error_message=err.message,
         metrics=Metrics(latency_ms=elapsed_ms, result_count=0, attempts=attempts),
         usage=_no_usage(err),
+        provider_data={"raw_output": raw} if raw else {},
     )
 
 

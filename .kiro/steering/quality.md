@@ -18,7 +18,7 @@ All three must be clean before a commit.
 ## Testing rules
 - No test may use the real network. The transport test uses a loopback `HTTPServer`.
 - Metric tests use hand-computed expected values, not values copied from the code's output.
-- Mock data outside tests must be flagged `is_demo` and labelled in every UI that renders it.
+- No demo, mock or canned data ships in the product. Fakes (`tests/mcp_fakes.py`, `tests/e2e/fake_mcp_http.py`) live under `tests/` and are reached only through injected transports or a test config.
 - Never mark an integration complete because a mock request passed.
 
 ## Security checklist

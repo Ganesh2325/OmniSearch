@@ -1,17 +1,18 @@
-"""Firecrawl: Search, Scrape and Crawl integration is planned (Phase 7). Not implemented yet."""
+"""Firecrawl search through its hosted MCP server (https://docs.firecrawl.dev/mcp-server).
 
-from omnisearch.domain.models import ProviderCategory, ProviderStatus
-from omnisearch.providers.base import ProviderInfo, RestrictedAdapter
+Scrape and crawl tools exist on the same server but are not used yet; extraction is a separate feature."""
+
+from omnisearch.domain.models import Capability, ProviderCategory, ProviderStatus
+from omnisearch.mcp.adapter import McpSearchAdapter
+from omnisearch.providers.base import ProviderInfo
 
 
-class FirecrawlAdapter(RestrictedAdapter):
-    info = ProviderInfo(
-        id="firecrawl",
-        name="Firecrawl",
-        category=ProviderCategory.EXTRACTION,
-        description="Search plus scrape and crawl with markdown output.",
-        capabilities=frozenset(),
-        docs_url="https://docs.firecrawl.dev/",
-        default_status=ProviderStatus.COMING_SOON,
-        status_reason="Firecrawl search, scrape and crawl are planned for the extraction phase and are not implemented yet.",
+class FirecrawlAdapter(McpSearchAdapter):
+    server_id = "firecrawl"
+    base_info = ProviderInfo(
+        id="firecrawl", name="Firecrawl", category=ProviderCategory.EXTRACTION,
+        description="Web search over Firecrawl's MCP server. Scrape and crawl are not wired up yet.",
+        capabilities=frozenset({Capability.RAW_WEB_RESULTS}),
+        docs_url="https://docs.firecrawl.dev/mcp-server", default_status=ProviderStatus.NOT_VERIFIED,
+        max_results_limit=25,
     )

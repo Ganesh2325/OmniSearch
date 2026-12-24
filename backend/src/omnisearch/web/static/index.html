@@ -7,11 +7,6 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<div id="demo-banner" class="banner" hidden role="status">
-  <span class="banner-dot" aria-hidden="true"></span>
-  <span>DEMO MODE — Canned demonstration data, not real search results.</span>
-</div>
-
 <div class="app-shell">
   <!-- Sidebar -->
   <aside id="sidebar" class="sidebar" aria-label="Workspace navigation">
@@ -39,11 +34,11 @@
         <span>Search Chat</span>
       </button>
       <button type="button" id="nav-analytics" class="nav-btn">
-        <span>Analytics &amp; Benchmarks</span>
+        <span>Analytics</span>
       </button>
       <button type="button" id="nav-providers" class="nav-btn">
         <span>Providers</span>
-        <span id="provider-count-pill" class="pill-count">4 / 11</span>
+        <span id="provider-count-pill" class="pill-count"></span>
       </button>
     </nav>
 
@@ -74,7 +69,6 @@
       <div class="topbar-left">
         <button type="button" id="sidebar-open" class="icon-btn" aria-label="Toggle sidebar" title="Toggle sidebar">☰</button>
         <h1 id="thread-title" class="thread-title">Unified Search</h1>
-        <span id="mode-status-pill" class="status-pill">Demo</span>
       </div>
       <div class="topbar-tabs" role="tablist" aria-label="Workspace sections">
         <button type="button" role="tab" id="tab-search" class="top-tab" aria-selected="true">Search</button>
@@ -96,49 +90,45 @@
       </div>
     </main>
 
-    <!-- VIEW 2: Analytics & Benchmarks -->
+    <!-- VIEW 2: Analytics (measured from real searches) -->
     <section id="analytics-view" class="chat-scroll" hidden>
       <div class="chat-container analytics-container">
         <div class="analytics-header">
           <div>
-            <h2>Engine Analytics &amp; Benchmarks</h2>
-            <p class="analytics-sub">Compare search engines across benchmark score, relevance, freshness, latency, unique source coverage, and cost — filtered by problem category.</p>
+            <h2>Engine Analytics</h2>
+            <p class="analytics-sub">Measured from the searches you ran on this machine: speed, reliability, result counts and cost. A faster engine is not necessarily a more relevant one.</p>
           </div>
-          <span class="badge demo" id="analytics-data-badge">Demo / Estimated Benchmark Data</span>
+          <div class="analytics-actions">
+            <label class="sr" for="analytics-period">Time period</label>
+            <select id="analytics-period">
+              <option value="">All time</option>
+              <option value="1">Last 24 hours</option>
+              <option value="7">Last 7 days</option>
+              <option value="30">Last 30 days</option>
+            </select>
+            <button type="button" id="analytics-clear">Clear data</button>
+          </div>
         </div>
 
-        <div class="category-bar" role="tablist" aria-label="Problem category">
-          <button type="button" role="tab" class="cat-pill" data-cat="general_discovery" aria-selected="true">General Discovery</button>
-          <button type="button" role="tab" class="cat-pill" data-cat="research" aria-selected="false">Research</button>
-          <button type="button" role="tab" class="cat-pill" data-cat="technology" aria-selected="false">Technology</button>
-          <button type="button" role="tab" class="cat-pill" data-cat="news" aria-selected="false">News</button>
-          <button type="button" role="tab" class="cat-pill" data-cat="academic_content" aria-selected="false">Academic Content</button>
-        </div>
-
-        <!-- Best / Good / Least Podium -->
-        <div id="analytics-podium" class="podium-grid"></div>
-
-        <!-- Graph Section -->
         <div class="graph-card">
           <div class="graph-head">
             <div>
-              <h3 id="graph-title">Engine Performance Graph</h3>
-              <p class="graph-sub" id="graph-sub">Ranked from Best to Least for the selected problem category.</p>
+              <h3 id="graph-title">Median latency (p50)</h3>
+              <p class="graph-sub">Each bar is one engine; n is the number of recorded searches behind it.</p>
             </div>
             <div class="metric-tabs" role="tablist" aria-label="Graph metric">
-              <button type="button" class="metric-tab" data-metric="benchmark" aria-selected="true">Benchmark</button>
-              <button type="button" class="metric-tab" data-metric="relevance" aria-selected="false">Relevance</button>
-              <button type="button" class="metric-tab" data-metric="freshness" aria-selected="false">Freshness</button>
-              <button type="button" class="metric-tab" data-metric="latency" aria-selected="false">Latency</button>
-              <button type="button" class="metric-tab" data-metric="coverage" aria-selected="false">Unique Coverage</button>
-              <button type="button" class="metric-tab" data-metric="cost" aria-selected="false">Cost / 1k</button>
+              <button type="button" class="metric-tab" data-metric="latency_p50" aria-selected="true">p50 latency</button>
+              <button type="button" class="metric-tab" data-metric="latency_p95" aria-selected="false">p95 latency</button>
+              <button type="button" class="metric-tab" data-metric="success_rate" aria-selected="false">Success rate</button>
+              <button type="button" class="metric-tab" data-metric="avg_results" aria-selected="false">Results</button>
+              <button type="button" class="metric-tab" data-metric="spend" aria-selected="false">Spend</button>
             </div>
           </div>
           <div id="analytics-graph" class="analytics-graph"></div>
         </div>
 
-        <!-- Detailed Metrics Table -->
         <div class="table-wrap" id="analytics-table-wrap"></div>
+        <p id="analytics-note" class="analytics-sub"></p>
       </div>
     </section>
 
@@ -148,7 +138,7 @@
         <div class="providers-head">
           <div>
             <h2>Providers &amp; Connections</h2>
-            <p class="providers-sub">Executable engines can be tested against live keys. Restricted or planned engines show their real integration status.</p>
+            <p class="providers-sub">Engines connect through hosted MCP servers or provider APIs. Each card shows its real status; nothing counts as available until a call has succeeded.</p>
           </div>
         </div>
         <div id="provider-cards" class="cards"></div>

@@ -4,17 +4,19 @@ import random
 import pytest
 
 from omnisearch.domain.models import ErrorKind, ExecutionStatus, ProviderError, SearchRequest
+from omnisearch.mcp.config import McpConfig, McpServerConfig
 from omnisearch.orchestration.circuit_breaker import CircuitBreaker
 from omnisearch.orchestration.executor import ExecutorConfig, SearchExecutor
 from omnisearch.orchestration.quota import QuotaExceeded, QuotaManager, QuotaPolicy
 from omnisearch.orchestration.retry import RetryPolicy, with_retries
 from omnisearch.providers.base import Credential
 from omnisearch.providers.brave.adapter import BraveAdapter
-from omnisearch.providers.exa.adapter import ExaAdapter
 from omnisearch.providers.registry import ProviderRegistry
+from omnisearch.providers.tavily.adapter import TavilyAdapter
 from tests.conftest import FakeTransport, json_response, load_fixture, run
+from tests.mcp_fakes import FakeMcpServer, text_result
 
-CREDS = {"brave": Credential("brave-key-12345678"), "exa": Credential("exa-key-12345678")}
+CREDS = {"brave": Credential("brave-key-12345678"), "tavily": Credential("tavily-key-12345678")}
 REQ = SearchRequest(query="multi agent frameworks")
 NO_SLEEP_CFG = ExecutorConfig(timeout_per_provider=2.0, retry=RetryPolicy(max_attempts=3, base_delay=0.0, max_delay=0.0))
 
@@ -23,13 +25,13 @@ async def _nosleep(_):
     return None
 
 
-def make(routes, **kw):
+def make(routes, mcp=None, **kw):
     t = FakeTransport(routes)
-    return SearchExecutor(ProviderRegistry(t), config=kw.pop("config", NO_SLEEP_CFG), sleep=_nosleep, **kw), t
+    return SearchExecutor(ProviderRegistry(t, McpConfig(mcp or {})), config=kw.pop("config", NO_SLEEP_CFG), sleep=_nosleep, **kw), t
 
 
 BRAVE_OK = json_response(load_fixture("brave_web.sample.json"))
-EXA_OK = json_response(load_fixture("exa_search.sample.json"))
+TAVILY_OK = json_response(load_fixture("tavily_search.sample.json"))
 
 
 def test_single_search_returns_real_adapter_response():
@@ -97,11 +99,11 @@ def test_adapter_bug_is_contained():
 
 # ---------------- comparison ----------------
 def test_partial_failure_does_not_block_successful_provider():
-    ex, _ = make({BraveAdapter.base_url: json_response({"error": "down"}, 401), ExaAdapter.base_url: EXA_OK})
-    out = run(ex.compare(["brave", "exa"], REQ, CREDS))
+    ex, _ = make({BraveAdapter.base_url: json_response({"error": "down"}, 401), TavilyAdapter.base_url: TAVILY_OK})
+    out = run(ex.compare(["brave", "tavily"], REQ, CREDS))
     by = {r.provider: r for r in out}
-    assert not by["brave"].ok and by["exa"].ok and len(by["exa"].results) == 2
-    assert [r.provider for r in out] == ["brave", "exa"]  # requested order preserved
+    assert not by["brave"].ok and by["tavily"].ok and len(by["tavily"].results) == 2
+    assert [r.provider for r in out] == ["brave", "tavily"]  # requested order preserved
 
 
 def test_providers_run_concurrently_and_slow_one_does_not_block_fast_one():
@@ -109,17 +111,17 @@ def test_providers_run_concurrently_and_slow_one_does_not_block_fast_one():
         await asyncio.sleep(0.3)
         return BRAVE_OK
 
-    ex, _ = make({BraveAdapter.base_url: slow, ExaAdapter.base_url: EXA_OK},
+    ex, _ = make({BraveAdapter.base_url: slow, TavilyAdapter.base_url: TAVILY_OK},
                  config=ExecutorConfig(timeout_per_provider=2.0, retry=RetryPolicy(max_attempts=1)))
 
     async def go():
         order, t0 = [], asyncio.get_running_loop().time()
-        async for resp in ex.stream_compare(["brave", "exa"], REQ, CREDS):
+        async for resp in ex.stream_compare(["brave", "tavily"], REQ, CREDS):
             order.append((resp.provider, asyncio.get_running_loop().time() - t0))
         return order
 
     order = run(go())
-    assert [p for p, _ in order] == ["exa", "brave"]  # fast provider is delivered first
+    assert [p for p, _ in order] == ["tavily", "brave"]  # fast provider is delivered first
     assert order[0][1] < 0.15  # not held up by the slow one
     assert order[1][1] < 0.6  # concurrent, not 0.3 + 0.3
 
@@ -183,10 +185,10 @@ def test_auth_failures_do_not_trip_the_breaker():
 
 def test_failed_provider_does_not_open_breaker_for_others():
     breaker = CircuitBreaker(failure_threshold=1)
-    ex, _ = make({BraveAdapter.base_url: json_response({}, 500), ExaAdapter.base_url: EXA_OK}, breaker=breaker,
+    ex, _ = make({BraveAdapter.base_url: json_response({}, 500), TavilyAdapter.base_url: TAVILY_OK}, breaker=breaker,
                  config=ExecutorConfig(timeout_per_provider=2, retry=RetryPolicy(max_attempts=1)))
-    run(ex.compare(["brave", "exa"], REQ, CREDS))
-    assert breaker.is_open("brave") and not breaker.is_open("exa")
+    run(ex.compare(["brave", "tavily"], REQ, CREDS))
+    assert breaker.is_open("brave") and not breaker.is_open("tavily")
 
 
 # ---------------- retry policy ----------------
@@ -228,3 +230,35 @@ def test_spend_cap_and_compare_size():
         q.check_and_reserve("u", 1, projected_cost_usd=0.008)
     with pytest.raises(QuotaExceeded):
         q.check_compare_size(3)
+
+
+# ---------------- MCP providers go through the same executor guarantees ----------------
+MCP_URL = "https://mcp.example.test/mcp"
+KV = "Title: A\nURL: https://a.example/1\n\nTitle: B\nURL: https://b.example/2\n"
+
+
+def test_mcp_provider_runs_through_the_executor_beside_a_rest_provider():
+    server = FakeMcpServer(handlers={"web_search": lambda a: text_result(KV)})
+    mcp = {"exa": McpServerConfig(id="exa", url=MCP_URL, keyless=True, search_tools=("web_search",))}
+    ex, t = make({BraveAdapter.base_url: BRAVE_OK, MCP_URL: server}, mcp)
+    out = run(ex.compare(["brave", "exa"], REQ, {"brave": CREDS["brave"]}))  # no credential at all for the keyless MCP provider
+    by = {r.provider: r for r in out}
+    assert by["brave"].ok and by["exa"].ok and len(by["exa"].results) == 2 and by["exa"].metrics.attempts == 1
+
+
+def test_failing_mcp_server_is_retried_then_contained():
+    server = FakeMcpServer()
+    server.http_error = 503
+    mcp = {"exa": McpServerConfig(id="exa", url=MCP_URL, keyless=True, search_tools=("web_search",))}
+    ex, t = make({BraveAdapter.base_url: BRAVE_OK, MCP_URL: server}, mcp)
+    out = run(ex.compare(["brave", "exa"], REQ, {"brave": CREDS["brave"]}))
+    by = {r.provider: r for r in out}
+    assert by["brave"].ok and by["exa"].status == ExecutionStatus.ERROR and by["exa"].error_kind == ErrorKind.UPSTREAM and by["exa"].metrics.attempts == 3
+
+
+def test_unreadable_mcp_output_reaches_the_response_as_raw_text():
+    server = FakeMcpServer(handlers={"web_search": lambda a: text_result("no structure here " * 30)})
+    mcp = {"exa": McpServerConfig(id="exa", url=MCP_URL, keyless=True, search_tools=("web_search",))}
+    ex, _ = make({MCP_URL: server}, mcp)
+    resp = run(ex.execute("exa", REQ, None))
+    assert resp.error_kind == ErrorKind.PARSE and resp.provider_data["raw_output"].startswith("no structure here")

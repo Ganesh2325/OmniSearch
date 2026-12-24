@@ -32,13 +32,13 @@ All user-owned tables carry `user_id` and every query filters on it. Benchmark t
 | `provider_credentials` | connection_id PK/FK, ciphertext, key_version, created_at | 1:1 cascade; never selected by list queries |
 | `search_sessions` | id, user_id, mode (single/compare/recommend/research), title, created_at | idx(user_id, created_at desc) |
 | `search_queries` | id, session_id, user_id, query_text, filters jsonb, created_at | idx(session_id) |
-| `provider_executions` | id, query_id, provider_id, status, error_kind, latency_ms, attempts, result_count, response_type, provider_data jsonb, is_demo, started_at | idx(provider_id, started_at); idx(query_id) |
+| `provider_executions` | id, query_id, provider_id, status, error_kind, latency_ms, attempts, result_count, response_type, provider_data jsonb, started_at | idx(provider_id, started_at); idx(query_id) |
 | `search_results` | id, execution_id, rank, title, url, canonical_url, snippet, published_at, source_domain, favicon_url, highlights jsonb, score, metadata jsonb | idx(execution_id, rank); idx(canonical_url) |
 | `saved_results` | id, user_id, result snapshot columns, note, created_at | unique(user_id, canonical_url) |
 | `collections`, `collection_items` | collection(user_id, name), item(collection_id, saved_result_id) | unique(user_id, name); cascade |
 | `api_usage` | id, execution_id, user_id, provider_id, product, requests, credits, input_tokens, output_tokens, pages, cost_amount, currency, cost_basis | idx(user_id, created_at); idx(provider_id, created_at) |
 | `pricing_records` | provider_id, product, billing_unit, unit_price, currency, effective_date, source_url, last_verified, pricing_type, notes | unique(provider_id, product, billing_unit, effective_date) |
-| `benchmark_datasets`, `benchmark_queries`, `benchmark_judgments` | dataset(name, version, is_demo); query(category, method, test_date); judgment(query_id, canonical_url, grade 0-3, reviewer, method) | unique(query_id, canonical_url) |
+| `benchmark_datasets`, `benchmark_queries`, `benchmark_judgments` | dataset(name, version); query(category, method, test_date); judgment(query_id, canonical_url, grade 0-3, reviewer, method) | unique(query_id, canonical_url) |
 | `benchmark_runs`, `benchmark_metrics` | run(dataset_id, started_at, settings jsonb); metric(run_id, provider_id, query_id, p10, r10, ndcg10, rr, latency_ms, ok, cost) | idx(run_id, provider_id) |
 | `extraction_jobs`, `extracted_documents`, `exports` | job(user_id, provider_id, status, urls, duration_ms, cost); document(job_id, url, markdown, metadata jsonb, tables jsonb); export(user_id, format, object_key) | cascade from job |
 
@@ -53,7 +53,7 @@ Endpoints follow the brief. Additional rules: all request and response bodies ar
 | `GET /api/search/{id}`, `/history`; `POST /api/search/{id}/cancel` | history is user-scoped |
 | `POST /api/extraction`, `GET /api/extraction/{job_id}` | URLs pass the SSRF guard before a job is accepted |
 | `GET /api/providers`, `/{id}`; `POST /{id}/connect`, `/{id}/test`; `DELETE /{id}/connection` | `connect` accepts a key once and returns only a masked hint |
-| `GET /api/analytics/{overview,providers,costs,performance}` | each response includes `source: live | benchmark | demo` |
+| `GET /api/analytics/{overview,providers,costs,performance}` | each response includes `source: live | benchmark` |
 | `GET /api/benchmarks`; `POST /api/benchmarks/run` | run is an admin-only background job |
 | `GET /api/usage`, `/api/pricing`; `PUT /api/admin/pricing` | pricing edits create new dated records, never overwrite |
 

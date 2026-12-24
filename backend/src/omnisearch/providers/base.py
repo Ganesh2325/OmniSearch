@@ -94,6 +94,7 @@ class ProviderInfo:
     max_results_limit: int = 20
     rate_limit_note: str | None = None
     requires_credential: bool = True
+    credential_optional: bool = False  # works without a key (e.g. a keyless hosted MCP tier)
 
 
 class ProviderAdapter(ABC):
@@ -120,6 +121,11 @@ class ProviderAdapter(ABC):
     @property
     def id(self) -> str:
         return self.info.id
+
+    @property
+    def executable(self) -> bool:
+        """True when this adapter can run a search (a real integration exists and is configured)."""
+        return True
 
     def supports(self, capability: Capability) -> bool:
         return capability in self.info.capabilities
@@ -188,25 +194,29 @@ class ProviderAdapter(ABC):
             raise ProviderError(ErrorKind.NETWORK, f"Network error contacting {self.info.name}") from exc
 
     def _raise_for_status(self, resp: HttpResponse) -> None:
-        s = resp.status
-        if 200 <= s < 300:
-            return
-        detail = _error_detail(resp)
-        name = self.info.name
-        if s in (401, 403):
-            raise ProviderError(ErrorKind.AUTH, f"{name} rejected the API key ({s}). {detail}".strip(), status_code=s, retryable=False)
-        if s == 429:
-            raise ProviderError(
-                ErrorKind.RATE_LIMIT, f"{name} rate limit reached. {detail}".strip(),
-                status_code=s, retry_after=_retry_after(resp),
-            )
-        if 300 <= s < 400:
-            raise ProviderError(ErrorKind.UPSTREAM, f"{name} returned an unexpected redirect ({s})", status_code=s, retryable=False)
-        if s == 402:
-            raise ProviderError(ErrorKind.AUTH, f"{name} reports insufficient credits or billing issue. {detail}".strip(), status_code=s, retryable=False)
-        if 400 <= s < 500:
-            raise ProviderError(ErrorKind.BAD_REQUEST, f"{name} rejected the request ({s}). {detail}".strip(), status_code=s, retryable=False)
-        raise ProviderError(ErrorKind.UPSTREAM, f"{name} server error ({s}). {detail}".strip(), status_code=s)
+        raise_for_http_status(self.info.name, resp)
+
+
+def raise_for_http_status(name: str, resp: HttpResponse) -> None:
+    """Map a non-2xx HTTP response to a ``ProviderError`` without leaking credentials."""
+    s = resp.status
+    if 200 <= s < 300:
+        return
+    detail = _error_detail(resp)
+    if s in (401, 403):
+        raise ProviderError(ErrorKind.AUTH, f"{name} rejected the credentials ({s}). {detail}".strip(), status_code=s, retryable=False)
+    if s == 429:
+        raise ProviderError(
+            ErrorKind.RATE_LIMIT, f"{name} rate limit reached. {detail}".strip(),
+            status_code=s, retry_after=_retry_after(resp),
+        )
+    if 300 <= s < 400:
+        raise ProviderError(ErrorKind.UPSTREAM, f"{name} returned an unexpected redirect ({s})", status_code=s, retryable=False)
+    if s == 402:
+        raise ProviderError(ErrorKind.AUTH, f"{name} reports insufficient credits or billing issue. {detail}".strip(), status_code=s, retryable=False)
+    if 400 <= s < 500:
+        raise ProviderError(ErrorKind.BAD_REQUEST, f"{name} rejected the request ({s}). {detail}".strip(), status_code=s, retryable=False)
+    raise ProviderError(ErrorKind.UPSTREAM, f"{name} server error ({s}). {detail}".strip(), status_code=s)
 
 
 def _retry_after(resp: HttpResponse) -> float | None:
@@ -240,6 +250,10 @@ class RestrictedAdapter(ProviderAdapter):
     It declares the real status and reason, and refuses to execute searches.
     It never scrapes a provider's results page."""
 
+    @property
+    def executable(self) -> bool:
+        return False
+
     def build_request(self, request: SearchRequest, credential: Credential) -> HttpRequest:
         raise ProviderError(ErrorKind.UNSUPPORTED, self._reason(), retryable=False)
 
@@ -267,5 +281,6 @@ __all__ = [
     "ProviderInfo",
     "ProviderAdapter",
     "RestrictedAdapter",
+    "raise_for_http_status",
     "ResponseType",
 ]

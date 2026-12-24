@@ -42,6 +42,8 @@ class ProviderStatus(enum.StrEnum):
     exists and a connection test has succeeded; see ``ProviderRegistry``."""
 
     AVAILABLE = "available"
+    NOT_CONFIGURED = "not_configured"  # a server or key slot exists but nothing is set up
+    NOT_VERIFIED = "not_verified"  # usable without a key, but no successful call or test yet
     API_KEY_REQUIRED = "api_key_required"
     INTEGRATION_RESTRICTED = "integration_restricted"
     LIMITED_CAPABILITY = "limited_capability"
@@ -181,7 +183,6 @@ class ProviderResponse:
     error_message: str | None = None
     next_page: int | None = None
     provider_data: dict[str, Any] = field(default_factory=dict)  # request ids, search type used, etc.
-    is_demo: bool = False  # must be True for any non-live data shown outside tests
 
     @property
     def ok(self) -> bool:
