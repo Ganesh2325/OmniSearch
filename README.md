@@ -4,58 +4,64 @@ A unified search workspace: pick a search provider in the composer, run a query,
 
 ## Current state
 
-This repository contains the **backend core** only. The web UI, HTTP API and database are specified but not built.
-
 | Area | State |
 |---|---|
-| Provider adapters: Brave, Exa, Tavily, Parallel | Built. Tested against hand-written fixtures. **Not yet run against live APIs.** |
-| Google, Bing, Yahoo, DuckDuckGo, Firecrawl, xAI, OpenAI | Registered with real status. Google, Bing and Yahoo have no legitimate public integration. DuckDuckGo's public API is Instant Answer only. Firecrawl, xAI and OpenAI are not built. None can run a search. |
+| Exa, Parallel, Firecrawl search through their **hosted MCP servers** | Built. Keyless tier works without an API key. Tested against a fake MCP server over real HTTP, **not yet against the live servers**. |
+| Brave, Tavily through their REST APIs | Built. Need keys. Tested against fixtures only. |
+| Google, DuckDuckGo, Yahoo through MCP | Slots exist but **no server is pinned**. See "Engines without an MCP server" below. |
+| Bing, xAI, OpenAI | Not available. Statuses explain why. |
+| MCP client, registry lookup, pinning, parsing | Built and tested |
 | Concurrent compare, retries, circuit breaker, quotas | Built and tested |
-| Duplicate, unique and overlapping source analysis | Built and tested |
-| Price book and cost attribution | Built and tested. Prices are data in `backend/config/pricing.json`. |
-| Benchmark metrics and runner | Built and tested. No benchmark datasets are shipped, so no accuracy numbers exist yet. |
-| Intent classification and provider recommendation | Built and tested |
-| SSRF guard for extraction | Built and tested |
-| FastAPI, PostgreSQL, Redis, Next.js UI, auth, key vault, extraction adapters, dashboards | Not built. See `.kiro/specs/unified-search-workspace/tasks.md`. |
+| Analytics (latency, success rate, results, spend) | Built, computed from searches you actually ran. No sample data. |
+| Relevance/accuracy benchmarks | Metrics code exists. **No human-reviewed datasets exist, so no scores are shown.** |
+| FastAPI, PostgreSQL, Next.js UI, auth, key vault, extraction | Not built. See `.kiro/specs/unified-search-workspace/tasks.md`. |
 
-The sandbox this was built in had no access to package registries or vendor documentation sites, so the frameworks above could not be installed or run. The core therefore depends only on the Python 3.11 standard library.
+The sandbox this was built in had no internet, so nothing here has talked to a live provider.
 
-## Local web console (verify it in your browser)
-
-A small standard-library web UI for checking the behaviour by hand. It is a dev console, not the production app.
+## Run the console
 
 ```bash
 cd backend
-PYTHONPATH=src python -m omnisearch.web --demo      # then open http://localhost:8000
+PYTHONPATH=src python3 -m omnisearch.web        # then open http://localhost:8000
 ```
 
-- `--demo` serves canned data, every result and the page banner is labelled DEMO, and no provider can show "Available". Add `simulate-error:exa` to a query to watch one provider fail while the others succeed.
-- Without `--demo` it uses real providers. Set keys first (`export OMNISEARCH_KEY_BRAVE=...`), restart, and use **Test connection** on a provider card. Only a passing test shows "Available".
-- It binds to 127.0.0.1 only, checks the Host and Origin headers, accepts JSON POSTs only, and renders provider text as plain text. Keys never reach the browser.
-- Automated browser check (needs Chromium and `agent-browser`): `backend/tests/e2e/run_ui_check.sh` runs 40 checks against the demo server.
+Python 3.11+, no packages to install. Exa, Parallel and Firecrawl work without keys at their free limits. Use **Providers → Test connection**, or just search. A provider shows **Available** only after a real call has succeeded.
 
-## Try it (command line)
+Optional keys (never commit them): `export OMNISEARCH_KEY_BRAVE=...`, `OMNISEARCH_KEY_TAVILY`, and `OMNISEARCH_KEY_EXA` / `_PARALLEL` / `_FIRECRAWL` to lift the MCP rate limits.
+
+The console binds to 127.0.0.1, checks Host and Origin, accepts JSON POSTs only, renders provider text as plain text, and never sends keys to the browser. Searches are recorded in `~/.omnisearch/telemetry.sqlite3` (provider, status, latency, result count, cost; **no query text**). Use **Analytics → Clear data** to delete it.
+
+## Engines without an MCP server
+
+Google, DuckDuckGo and Yahoo show *why* they are unavailable. To enable one you pick a server yourself, because the choice carries terms-of-service risk:
 
 ```bash
-cd backend
-export PYTHONPATH=src
-python -m omnisearch.cli providers
-python -m omnisearch.cli recommend "Find recent research papers about multi-agent AI frameworks"
-python -m omnisearch.cli estimate --provider brave --product brave_search --requests 10000
+cd backend && export PYTHONPATH=src
+python3 -m omnisearch.cli mcp search duckduckgo          # query the official MCP registry
+python3 -m omnisearch.cli mcp pin duckduckgo --registry-name NAME --url URL --search-tool TOOL   # review, then add --yes
+python3 -m omnisearch.cli mcp tools duckduckgo           # confirm the real tool names and parameters
+python3 -m omnisearch.cli mcp verify                     # check every pin against the registry
+```
 
-# With your own key (see ../.env.example):
-export OMNISEARCH_KEY_BRAVE=...
-python -m omnisearch.cli search --provider brave "multi-agent frameworks"
-python -m omnisearch.cli compare --providers brave,exa "multi-agent frameworks"
+`pin` refuses a URL that the registry does not list for that server, and writes nothing without `--yes`. Only hosted (HTTPS) servers are supported. Many DuckDuckGo servers scrape its HTML pages, which DuckDuckGo does not license, and Google's Custom Search API closes on 2027-01-01. Prefer a server that reaches these engines through a licensed provider.
+
+## Command line
+
+```bash
+python3 -m omnisearch.cli providers
+python3 -m omnisearch.cli search --provider exa "multi-agent frameworks"
+python3 -m omnisearch.cli compare --providers exa,parallel "multi-agent frameworks"
+python3 -m omnisearch.cli recommend "Find recent research papers about multi-agent AI frameworks"
 ```
 
 ## Verify
 
 ```bash
 cd backend
-python -m pytest tests -q          # 209 tests, no network
+python3 -m pytest tests -q              # no network
 ruff check src tests
-python -m mypy src --ignore-missing-imports
+python3 -m mypy src --ignore-missing-imports
+tests/e2e/run_ui_check.sh               # 40 browser checks against a loopback MCP server (needs Chromium + agent-browser)
 ```
 
 ## Documents

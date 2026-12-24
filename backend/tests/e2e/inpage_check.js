@@ -1,96 +1,106 @@
-// In-page UI check for the local console, run against a live server in DEMO mode.
-// Evaluated as an expression by tests/e2e/run_ui_check.sh (agent-browser `eval`).
+// In-page UI check for the console. Runs against the real server, which talks to a loopback MCP server
+// (tests/e2e/fake_mcp_http.py). Evaluated as one expression by run_ui_check.sh.
 (async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const out = { checks: [], errors: [] };
   const ok = (name, cond, extra) => out.checks.push({ name, pass: !!cond, extra });
   window.addEventListener('error', (e) => out.errors.push(e.message));
+  window.confirm = () => true;
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+  const visible = (el) => !!el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
   const waitFor = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await sleep(100); } return false; };
+  const text = () => document.body.innerText;
   await waitFor(() => $$('#provider-list li').length);
 
-  // Wrap fetch once: record requests, and inject hostile content into one real search response.
-  const sent = [];
-  const orig = window.fetch;
-  window.fetch = async (u, o) => {
-    if (o && o.body) sent.push({ u, body: JSON.parse(o.body) });
-    const r = await orig(u, o);
-    if (u === '/api/search') {
-      const d = await r.json();
-      d.results[0].title = '<img src=x onerror=window.__xss=1>Evil title';
-      d.results[0].snippet = '<script>window.__xss=2</script> snippet';
-      d.results[1].url = 'javascript:window.__xss=3';
-      return new Response(JSON.stringify(d), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    }
-    return r;
+  const choose = async (id) => { $('#provider-button').click(); $(`#provider-list li[data-id=${id}]`).click(); await sleep(50); };
+  const search = async (q, done) => {
+    const before = $$('.chat-turn').length;
+    $('#query').value = q; $('#composer').requestSubmit();
+    return waitFor(() => $$('.chat-turn').length > before && !$('.loading-pulse') && (done ? done() : true));
   };
-  const visible = (el) => !!el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden'; // actually rendered
-  const submit = () => $('#composer').requestSubmit();
-  const setQuery = (v) => { $('#query').value = v; };
+  const lastTurn = () => $$('.chat-turn')[$$('.chat-turn').length - 1];
 
-  ok('demo banner visible', visible($('#demo-banner')));
-  ok('single mode: compare checkboxes are NOT rendered', !visible($('#compare-picks')));
-  ok('single mode: AI-answer toggle NOT rendered for Brave', !visible($('#answer-wrap')));
-  ok('single mode: provider selector rendered', visible($('#provider-button')));
+  // ---- nothing demo-like anywhere
+  const html = document.documentElement.outerHTML.toLowerCase();
+  ok('no demo wording or banner anywhere in the page', !/demo|canned|simulate-error/.test(html.replace(/demonstrat/g, '')) && !$('.banner'));
+
+  // ---- provider selector reflects real capability
   ok('11 providers listed', $$('#provider-list li').length === 11);
-  ok('7 providers disabled (restricted/planned)', $$('#provider-list li[aria-disabled=true]').length === 7);
-  ok('default selection is Brave', $('#sel-name').textContent === 'Brave Search');
-  ok('no provider claims Available in demo', $$('.badge.s-available').length === 0);
-  ok('Google shows its real restriction', $('#provider-list li[data-id=google]').textContent.includes('closed to new customers'));
+  ok('6 unavailable providers are disabled (google, bing, yahoo, duckduckgo, xai, openai)', $$('#provider-list li[aria-disabled=true]').length === 6);
+  ok('Google explains why it cannot be used', $('#provider-list li[data-id=google]').textContent.includes('No Google-published MCP server'));
+  ok('keyless MCP providers start as "Not verified yet", never Available', $('#provider-list li[data-id=exa]').textContent.includes('Not verified yet') && $$('.badge.s-available').length === 0);
+  ok('every provider row shows an official logo image', $$('#provider-list li img').length === 11 && $$('#provider-list li img').every((i) => i.getAttribute('src').startsWith('/logos/')));
   $('#provider-button').click();
-  ok('dropdown opens + aria-expanded', visible($('#provider-list')) && $('#provider-button').getAttribute('aria-expanded') === 'true');
+  ok('dropdown opens', visible($('#provider-list')) && $('#provider-button').getAttribute('aria-expanded') === 'true');
   $('#provider-list li[data-id=google]').click();
-  ok('restricted provider cannot be selected', $('#sel-name').textContent === 'Brave Search');
-  $('#provider-list li[data-id=exa]').click();
-  ok('Exa selectable and closes the list', $('#sel-name').textContent === 'Exa' && !visible($('#provider-list')));
-  ok('Exa: freshness filter rendered, AI-answer toggle not rendered', !visible($('#answer-wrap')) && visible($('#freshness')));
-  $('#provider-button').click();
-  $('#provider-list li[data-id=tavily]').click();
-  ok('Tavily: AI answer toggle rendered', visible($('#answer-wrap')));
-  $('#provider-button').click();
-  $('#provider-list li[data-id=brave]').click();
-  ok('Brave: freshness rendered, AI answer not', visible($('#freshness')) && !visible($('#answer-wrap')));
+  ok('a disabled provider cannot be selected', $('#sel-name').textContent !== 'Google Search');
+  await choose('exa');
+  ok('selecting Exa updates the composer', $('#sel-name').textContent === 'Exa' && !visible($('#provider-list')));
 
-  setQuery('agent frameworks'); $('#freshness').value = 'week'; submit();
-  ok('single search renders results', await waitFor(() => $$('.result').length > 0));
-  const s = (sent.find((x) => x.u === '/api/search') || {}).body || {};
-  ok('request carries provider + filters', s.provider === 'brave' && s.freshness === 'week' && s.query === 'agent frameworks', JSON.stringify(s));
-  ok('6 result cards', $$('.result').length === 6);
-  ok('DEMO DATA badge shown', $$('.meta .badge.demo').length >= 1);
-  ok('hostile title rendered as literal text', $$('.result h3')[0].textContent.includes('<img src=x onerror'));
-  ok('no injected elements', $$('.result img, .result script').length === 0);
-  ok('xss payloads never executed', window.__xss === undefined);
-  ok('javascript: URL is not a link', $$('.result')[1].querySelectorAll('h3 a').length === 0);
-  ok('web links are noopener noreferrer', $$('.result')[2].querySelector('h3 a').rel === 'noopener noreferrer');
-  ok('cost labelled as list-price estimate', $('.meta').textContent.includes('list-price estimate'));
+  // ---- real search through the selected provider's MCP server
+  ok('Exa search returns results', await search('agent frameworks', () => $$('.result').length > 0));
+  let turn = lastTurn();
+  ok('3 result cards with ranks 1-3', turn.querySelectorAll('.result').length === 3 && turn.querySelector('.rank').textContent === '#1');
+  ok('first result URL is the provider-returned one', turn.querySelector('.result h3 a').href === 'https://arxiv.org/abs/2501.00001');
+  ok('result shows provider date and snippet text', turn.textContent.includes('2025-02-01') && turn.textContent.includes('orchestration patterns'));
+  ok('free keyless calls are labelled free tier, not as a price estimate', turn.textContent.includes('free tier') && !turn.textContent.includes('list-price estimate'));
+  ok('the response says it came through MCP and which tool', turn.textContent.includes('via MCP · web_search_exa'));
+  ok('links open safely', turn.querySelector('.result h3 a').rel === 'noopener noreferrer' && turn.querySelector('.result h3 a').target === '_blank');
+  ok('hostile markup in results is plain text, nothing executed', !turn.querySelector('.result img, .result script') && window.__xss === undefined);
+  ok('no fabricated demo or AI summary is added to the listing', !/demo|ai-generated/i.test(turn.textContent));
+  ok('Exa becomes Available after a real successful call', await waitFor(() => $('#provider-list li[data-id=exa]').textContent.includes('Available')));
 
-  $('[data-mode=compare]').click();
-  ok('compare mode: single selector not rendered, picks rendered', !visible($('#selector-wrap')) && visible($('#compare-picks')));
-  submit();
-  ok('needs two providers', await waitFor(() => $('.error') && $('.error').textContent.includes('at least two')));
-  for (const id of ['brave', 'exa', 'tavily']) { const cb = $(`#compare-picks input[value=${id}]`); cb.checked = true; cb.dispatchEvent(new Event('change')); }
-  setQuery('agent frameworks simulate-error:exa'); submit();
-  ok('compare renders table', await waitFor(() => $('table')));
-  ok('compare sends 3 providers', ((sent.find((x) => x.u === '/api/compare') || {}).body || { providers: [] }).providers.length === 3);
-  ok('table row per provider', $$('tbody tr').length === 3);
-  ok('failed provider is an alert; the others still show results', $$('.columns .error[role=alert]').length === 1 && $$('.columns .result').length > 0);
-  ok('stats show shared sources and duplicate %', $('.meta').textContent.includes('shared by 2+ providers') && $('.meta').textContent.includes('duplicate'));
-  ok('no credential text anywhere on the page', !document.body.textContent.includes('demo-not-a-real-key'));
-  $$('button').find((b) => b.textContent === 'Consolidated').click();
-  ok('consolidated view notes order is not a provider ranking', document.body.textContent.includes('not any provider'));
+  // ---- provider error is shown, not hidden
+  ok('a tool error is shown as an alert with a retry button', await search('fail-exa please', () => $('.error')));
+  ok('the error names the problem', lastTurn().textContent.toLowerCase().includes('rate limit') || $('.error').textContent.toLowerCase().includes('rate limit'));
+  ok('a failed provider response offers Retry', !!lastTurn().querySelector('.retry-btn'));
 
-  $('[data-mode=recommend]').click();
-  setQuery('Find recent research papers about multi-agent AI frameworks'); submit();
-  ok('recommend renders', await waitFor(() => $('#output').textContent.includes('Intent')));
-  const rec = $('#output').textContent;
-  ok('recommend: academic intent, Exa, reasons', rec.includes('academic research') && rec.includes('Exa') && rec.includes('semantic search'));
-  ok('recommend: states it never auto-runs', rec.includes('never run automatically'));
-  ok('recommend sent only the query', JSON.stringify(sent[sent.length - 1].body) === JSON.stringify({ query: 'Find recent research papers about multi-agent AI frameworks' }));
-  ok('provider cards render for all 11', $$('#provider-cards .card').length === 11);
+  // ---- a different provider (SSE reply, markdown output)
+  await choose('parallel');
+  ok('Parallel search returns results from its own server', await search('agent frameworks', () => lastTurn().querySelectorAll('.result').length === 2));
+  ok('Parallel results are the markdown links the server returned', lastTurn().querySelector('.result h3 a').href === 'https://docs.example.org/agents' && lastTurn().textContent.includes('neutral comparison'));
 
-  // leave the compare view on screen for the screenshot
-  $('[data-mode=compare]').click(); setQuery('agent frameworks simulate-error:exa'); submit(); await waitFor(() => $('table'));
-  ok('no horizontal overflow at current width', document.documentElement.scrollWidth <= window.innerWidth);
+  // ---- genuine empty result
+  await choose('firecrawl');
+  ok('Firecrawl "no results" is shown as an empty result, not an error', await search('zzzz', () => lastTurn().textContent.includes('No results returned')) && !lastTurn().querySelector('.error'));
+
+  // ---- provider that needs a key and has none
+  await choose('brave');
+  ok('a keyed provider without a key explains the missing key', await search('anything', () => lastTurn().querySelector('.error')) && /api key/i.test(lastTurn().textContent));
+
+  // ---- analytics are measured, not invented
+  $('#nav-analytics').click();
+  ok('analytics table built from the searches just run', await waitFor(() => $('#analytics-table-wrap table')));
+  const rows = $$('#analytics-table-wrap tbody tr').map((r) => r.innerText.replace(/\s+/g, ' '));
+  const exaRow = rows.find((r) => r.startsWith('Exa')) || '';
+  ok('Exa row counts 2 searches (1 succeeded, 1 rate-limited error)', /^Exa\s+2\s+1 \(50%\)\s+1/.test(exaRow), exaRow);
+  ok('Parallel and Firecrawl rows exist, Brave (skipped, never called) does not', rows.some((r) => r.startsWith('Parallel')) && rows.some((r) => r.startsWith('Firecrawl')) && !rows.some((r) => r.startsWith('Brave')), JSON.stringify(rows));
+  ok('no stray "null" text rendered in analytics', !/\bnull\b/.test($('#analytics-view').innerText));
+  ok('graph bars are drawn with sample counts', $$('#analytics-graph .graph-row').length >= 2 && $('#analytics-graph').textContent.includes('n=2'));
+  $('.metric-tab[data-metric=success_rate]').click();
+  await sleep(500);
+  ok('metric tabs switch the graph', $('#graph-title').textContent === 'Success rate' && $('#analytics-graph').textContent.includes('50%'));
+  ok('the page says quality scores need human-reviewed judgments', $('#analytics-note').textContent.includes('human-reviewed'));
+  ok('analytics view has no tier labels', $$('#analytics-view .tier-tag, #analytics-view .podium-card').length === 0);
+
+  // ---- providers tab
+  $('#nav-providers').click();
+  ok('11 provider cards', $$('#provider-cards .card').length === 11);
+  const exaCard = $$('#provider-cards .card').find((c) => c.querySelector('h3').textContent.includes('Exa'));
+  ok('Exa card shows MCP host, keyless, and its verified status', exaCard.textContent.includes('Connects through MCP at 127.0.0.1') && exaCard.textContent.includes('no key needed') && exaCard.textContent.includes('Available'));
+  const googleCard = $$('#provider-cards .card').find((c) => c.querySelector('h3').textContent.includes('Google'));
+  ok('Google card states it has no MCP server and is not available', googleCard.textContent.includes('No Google-published MCP server') && !googleCard.querySelector('button'));
+  const parCard = $$('#provider-cards .card').find((c) => c.querySelector('h3').textContent.includes('Parallel'));
+  parCard.querySelector('button').click();
+  ok('Test connection reports a real handshake', await waitFor(() => parCard.textContent.includes('Connected (keyless)') || $$('#provider-cards .card').some((c) => c.textContent.includes('Parallel') && c.textContent.includes('Connected (keyless)'))));
+
+  // ---- clearing data
+  $('#nav-analytics').click();
+  await waitFor(() => $('#analytics-table-wrap table'));
+  $('#analytics-clear').click();
+  ok('clear data empties analytics', await waitFor(() => $('#analytics-graph').textContent.includes('No searches recorded yet')));
+  ok('no horizontal overflow at the current width', document.documentElement.scrollWidth <= window.innerWidth);
+
   out.failed = out.checks.filter((c) => !c.pass);
   out.summary = `${out.checks.length} checks, ${out.failed.length} failed, ${out.errors.length} page errors`;
   return JSON.stringify(out);

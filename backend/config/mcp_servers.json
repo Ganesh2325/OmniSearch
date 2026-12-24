@@ -1,0 +1,32 @@
+{
+  "_comment": "Pinned remote MCP servers. Search traffic goes ONLY to servers listed here. Find candidates with `python -m omnisearch.cli mcp search <engine>` (queries the official MCP registry), check them with `mcp verify`, and add them with `mcp pin`. Never put keys in a URL: keys come from OMNISEARCH_KEY_<ID> and are sent in the header named below. `verified_on` stays null until a pin has been checked against the registry and a live server.",
+  "servers": {
+    "exa": {
+      "url": "https://mcp.exa.ai/mcp", "enabled": true, "keyless": true,
+      "auth": {"header": "x-api-key", "scheme": ""},
+      "search_tools": ["web_search_exa", "web_search"], "fixed_args": {},
+      "registry_name": null, "verified_on": null,
+      "source": "https://exa.ai/docs/get-started/exa-mcp",
+      "notes": "Keyless at a free rate limit. The x-api-key header name and tool name are from Exa docs snippets and are not yet confirmed against a live server."
+    },
+    "parallel": {
+      "url": "https://mcp.parallel.ai/mcp", "enabled": true, "keyless": true,
+      "auth": {"header": "Authorization", "scheme": "Bearer"},
+      "search_tools": ["web_search"], "fixed_args": {},
+      "registry_name": null, "verified_on": null,
+      "source": "https://docs.parallel.ai/integrations/mcp/installation",
+      "notes": "Keyless at lower rate limits; an API key is sent as a Bearer token (per Parallel docs). Tool name confirmed from docs snippets only."
+    },
+    "firecrawl": {
+      "url": "https://mcp.firecrawl.dev/v2/mcp", "enabled": true, "keyless": true,
+      "auth": {"header": "Authorization", "scheme": "Bearer"},
+      "search_tools": ["firecrawl_search", "search"], "fixed_args": {},
+      "registry_name": "io.github.firecrawl/firecrawl-mcp-server", "verified_on": null,
+      "source": "https://docs.firecrawl.dev/mcp-server",
+      "notes": "Keyless access has shared limits. The registry name is from a registry search snippet; run `mcp verify` to confirm the URL is listed."
+    },
+    "google": {"url": null, "enabled": true, "keyless": false, "search_tools": [], "source": "", "notes": "Nothing pinned. See the provider status message."},
+    "duckduckgo": {"url": null, "enabled": true, "keyless": false, "search_tools": [], "source": "", "notes": "Nothing pinned. See the provider status message."},
+    "yahoo": {"url": null, "enabled": true, "keyless": false, "search_tools": [], "source": "", "notes": "Nothing pinned. See the provider status message."}
+  }
+}

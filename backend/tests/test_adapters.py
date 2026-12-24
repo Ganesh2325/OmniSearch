@@ -1,10 +1,9 @@
 import pytest
 
 from omnisearch.domain.models import Capability, ErrorKind, ProviderError, ProviderStatus, ResponseType, SearchRequest
+from omnisearch.mcp.config import McpConfig
 from omnisearch.providers.base import Credential
 from omnisearch.providers.brave.adapter import BraveAdapter
-from omnisearch.providers.exa.adapter import ExaAdapter
-from omnisearch.providers.parallel.adapter import ParallelAdapter
 from omnisearch.providers.registry import ConnectionState, ProviderRegistry
 from omnisearch.providers.tavily.adapter import TavilyAdapter
 from tests.conftest import FakeTransport, json_response, load_fixture, run
@@ -57,36 +56,6 @@ def test_brave_rejects_too_many_pages_and_results():
         run(adapter.search(SearchRequest(query="q", max_results=21), KEY))
 
 
-# ---------------- Exa ----------------
-def test_exa_request_and_parse():
-    req = SearchRequest(query="multi agent", max_results=7, include_domains=("arxiv.org",), exclude_domains=("x.com",),
-                        freshness="month", category_hint="academic")
-    resp, sent = _search(ExaAdapter, ExaAdapter.base_url, load_fixture("exa_search.sample.json"), req)
-    body = sent.json_body
-    assert sent.method == "POST" and sent.headers["x-api-key"] == "secret-key-ABCDEFGH"
-    assert body["numResults"] == 7 and body["type"] == "auto"
-    assert body["includeDomains"] == ["arxiv.org"] and body["excludeDomains"] == ["x.com"]
-    assert body["category"] == "research paper"
-    assert body["startPublishedDate"].endswith("Z")
-    assert body["contents"] == {"highlights": True}
-
-    assert [r.rank for r in resp.results] == [1, 2]
-    assert resp.results[0].snippet == "Highlight one"  # nearest provider-supplied text
-    assert resp.results[0].score == 0.91 and resp.results[0].metadata["author"] == "A. Author"
-    assert resp.results[1].title == "https://example.com/b"  # null title falls back to URL
-    assert resp.results[1].snippet is None  # nothing invented
-    assert resp.usage.reported_cost_usd == 0.007 and resp.usage.provider_reported
-    assert resp.usage.billing_unit_hint == "exa_search_auto"
-    assert resp.next_page is None  # Exa has no pagination
-    assert Capability.PAGINATION not in ExaAdapter.info.capabilities
-
-
-def test_exa_page_two_is_unsupported():
-    with pytest.raises(ProviderError) as e:
-        run(ExaAdapter(FakeTransport()).search(SearchRequest(query="q", page=2), KEY))
-    assert e.value.kind == ErrorKind.UNSUPPORTED
-
-
 # ---------------- Tavily ----------------
 def test_tavily_request_and_parse_with_answer():
     req = SearchRequest(query="who is messi", max_results=2, include_answer=True, include_domains=("wikipedia.org",), freshness="year", country="us")
@@ -120,34 +89,8 @@ def test_tavily_unmapped_country_is_a_clear_error():
     assert e.value.kind == ErrorKind.BAD_REQUEST
 
 
-# ---------------- Parallel ----------------
-def test_parallel_request_and_parse():
-    req = SearchRequest(query="parallel web systems", max_results=5, include_domains=("example.com",))
-    resp, sent = _search(ParallelAdapter, ParallelAdapter.base_url, load_fixture("parallel_search.sample.json"), req)
-    body = sent.json_body
-    assert sent.headers["x-api-key"] == "secret-key-ABCDEFGH"
-    assert body["search_queries"] == ["parallel web systems"]
-    assert body["mode"] == "fast"
-    assert "max_results" not in body  # must live inside advanced_settings
-    assert body["advanced_settings"]["max_results"] == 5
-    assert body["advanced_settings"]["source_policy"] == {"include_domains": ["example.com"]}
-
-    assert resp.results[0].highlights == ["Sample excerpt 1", "Sample excerpt 2"]
-    assert resp.results[0].snippet == "Sample excerpt 1" and resp.results[0].metadata["snippet_kind"] == "first_excerpt"
-    assert resp.results[0].published_at == "2024-01-15"
-    assert resp.results[1].snippet is None
-    assert resp.usage.billing_unit_hint == "parallel_search_fast"
-    assert resp.provider_data["search_id"] == "search_abc"
-
-
-def test_parallel_rejects_unsupported_freshness():
-    with pytest.raises(ProviderError) as e:
-        run(ParallelAdapter(FakeTransport()).search(SearchRequest(query="q", freshness="day"), KEY))
-    assert e.value.kind == ErrorKind.UNSUPPORTED
-
-
 # ---------------- cross-cutting adapter behaviour ----------------
-@pytest.mark.parametrize("cls", [BraveAdapter, ExaAdapter, TavilyAdapter, ParallelAdapter])
+@pytest.mark.parametrize("cls", [BraveAdapter, TavilyAdapter])
 class TestErrorMapping:
     def _err(self, cls, status, payload=None, headers=None):
         t = FakeTransport({cls.base_url: json_response(payload or {"error": "boom"}, status, headers)})
@@ -213,16 +156,15 @@ def test_credential_never_reprs_secret():
 
 # ---------------- registry / honest status ----------------
 def test_registry_has_all_eleven_in_brief_order():
-    reg = ProviderRegistry(FakeTransport())
+    reg = ProviderRegistry(FakeTransport(), McpConfig({}))
     assert reg.ids() == ["google", "bing", "yahoo", "duckduckgo", "brave", "exa", "tavily", "parallel", "firecrawl", "xai", "openai"]
 
 
-def test_restricted_providers_never_report_available_and_never_search():
-    reg = ProviderRegistry(FakeTransport())
-    for pid in ("google", "bing", "yahoo", "duckduckgo", "firecrawl", "xai", "openai"):
+def test_unavailable_providers_never_report_available_and_never_search():
+    reg = ProviderRegistry(FakeTransport(), McpConfig({}))  # no MCP servers pinned
+    for pid in ("google", "bing", "yahoo", "duckduckgo", "exa", "parallel", "firecrawl", "xai", "openai"):
         assert not reg.is_executable(pid)
-        # even with a credential and a "successful" test they stay honest
-        view = reg.status(pid, ConnectionState(has_credential=True, last_test_ok=True))
+        view = reg.status(pid, ConnectionState(has_credential=True, last_test_ok=True))  # even a "passing" test cannot fake it
         assert view.status != ProviderStatus.AVAILABLE and view.detail
         with pytest.raises(ProviderError) as e:
             run(reg.get(pid).search(SearchRequest(query="q"), KEY))
@@ -232,12 +174,15 @@ def test_restricted_providers_never_report_available_and_never_search():
     assert reg.status("bing", ConnectionState()).status == ProviderStatus.INTEGRATION_RESTRICTED
     assert reg.status("yahoo", ConnectionState()).status == ProviderStatus.PARTNER_INTEGRATION_REQUIRED
     assert reg.status("duckduckgo", ConnectionState()).status == ProviderStatus.LIMITED_CAPABILITY
-    assert reg.status("firecrawl", ConnectionState()).status == ProviderStatus.COMING_SOON
+    for pid in ("exa", "parallel", "firecrawl"):
+        assert reg.status(pid, ConnectionState()).status == ProviderStatus.NOT_CONFIGURED
+    for pid in ("xai", "openai"):
+        assert reg.status(pid, ConnectionState()).status == ProviderStatus.COMING_SOON
 
 
 def test_available_requires_credential_and_successful_test():
     from omnisearch.domain.models import ErrorKind as K
-    reg = ProviderRegistry(FakeTransport())
+    reg = ProviderRegistry(FakeTransport(), McpConfig({}))
     s = reg.status
     assert s("brave", ConnectionState()).status == ProviderStatus.API_KEY_REQUIRED
     assert s("brave", ConnectionState(has_credential=True)).status == ProviderStatus.API_KEY_REQUIRED  # saved, untested
@@ -248,7 +193,7 @@ def test_available_requires_credential_and_successful_test():
 
 def test_declared_filters_match_adapter_behaviour():
     # The UI shows only filters in supported_filters; make sure they line up with capabilities.
-    reg = ProviderRegistry(FakeTransport())
+    reg = ProviderRegistry(FakeTransport(), McpConfig({}))
     for a in reg.all():
         if "domains" in a.info.supported_filters:
             assert Capability.DOMAIN_FILTERING in a.info.capabilities

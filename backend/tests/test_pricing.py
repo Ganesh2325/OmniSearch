@@ -33,7 +33,7 @@ def test_per_request_cost_and_scaled_estimates():
     assert b.estimate("brave", "brave_search", 1000).total == Decimal("5.000")
     assert b.estimate("brave", "brave_search", 10000).total == Decimal("50.000")
     assert b.cost_of("brave", Usage(requests=1, billing_unit_hint="brave_search")).total == Decimal("0.005")
-    assert b.estimate("parallel", "parallel_search_fast", 1000).total == Decimal("1.000")
+    assert b.estimate("exa", "exa_mcp_free", 1000).total == Decimal("0")  # keyless MCP tier is free
 
 
 def test_provider_reported_cost_takes_precedence_and_is_labelled():

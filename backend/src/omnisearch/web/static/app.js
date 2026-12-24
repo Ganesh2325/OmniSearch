@@ -3,6 +3,8 @@
 
 const STATUS_LABEL = {
   available: "Available",
+  not_verified: "Not verified yet",
+  not_configured: "Not configured",
   api_key_required: "API key required",
   integration_restricted: "Integration restricted",
   limited_capability: "Limited capability",
@@ -30,74 +32,23 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const STORAGE_THREADS = "omnisearch_threads_v2";
 const STORAGE_THEME = "omnisearch_theme_v1";
 
-// Category benchmark profiles for Analytics & Graphs (demonstration / estimated profiles until live benchmark datasets are run)
-const CATEGORY_META = {
-  general_discovery: {
-    label: "General Discovery",
-    rows: [
-      { id: "brave", benchmark: 89, relevance: 88, freshness: 90, latency: 410, coverage: 82, cost1k: 5.0, note: "Independent full-web index with strong broad coverage and predictable pricing." },
-      { id: "tavily", benchmark: 84, relevance: 86, freshness: 88, latency: 520, coverage: 74, cost1k: 8.0, note: "Strong AI-ready snippets and curated web extraction." },
-      { id: "exa", benchmark: 80, relevance: 83, freshness: 78, latency: 610, coverage: 71, cost1k: 7.0, note: "Neural/semantic retrieval excels on conceptual queries, narrower on navigational hits." },
-      { id: "parallel", benchmark: 74, relevance: 76, freshness: 75, latency: 480, coverage: 66, cost1k: 5.0, note: "Fast structured excerpts; smaller overall web footprint." },
-    ],
-  },
-  research: {
-    label: "Research",
-    rows: [
-      { id: "exa", benchmark: 94, relevance: 95, freshness: 84, latency: 590, coverage: 89, cost1k: 7.0, note: "Best semantic similarity & deep technical/research document discovery." },
-      { id: "tavily", benchmark: 87, relevance: 88, freshness: 87, latency: 530, coverage: 80, cost1k: 8.0, note: "Good multi-source synthesis and clean content extraction." },
-      { id: "parallel", benchmark: 81, relevance: 82, freshness: 79, latency: 470, coverage: 73, cost1k: 5.0, note: "Good cost-effective excerpts for structured research." },
-      { id: "brave", benchmark: 75, relevance: 77, freshness: 83, latency: 420, coverage: 70, cost1k: 5.0, note: "Keyword-oriented; less tailored to semantic deep-research queries." },
-    ],
-  },
-  technology: {
-    label: "Technology",
-    rows: [
-      { id: "exa", benchmark: 92, relevance: 93, freshness: 86, latency: 580, coverage: 87, cost1k: 7.0, note: "Best for engineering blogs, GitHub repos, docs, and technical specs." },
-      { id: "brave", benchmark: 86, relevance: 85, freshness: 91, latency: 405, coverage: 81, cost1k: 5.0, note: "Fast, fresh developer docs & release notes coverage." },
-      { id: "tavily", benchmark: 83, relevance: 84, freshness: 87, latency: 540, coverage: 76, cost1k: 8.0, note: "Clean technical passages, slightly higher per-credit cost." },
-      { id: "parallel", benchmark: 76, relevance: 78, freshness: 77, latency: 490, coverage: 68, cost1k: 5.0, note: "Decent baseline excerpts, fewer niche developer sources." },
-    ],
-  },
-  news: {
-    label: "News",
-    rows: [
-      { id: "tavily", benchmark: 93, relevance: 91, freshness: 96, latency: 510, coverage: 85, cost1k: 8.0, note: "Best real-time news topic filtering and rapid breaking-news indexing." },
-      { id: "brave", benchmark: 88, relevance: 86, freshness: 93, latency: 395, coverage: 84, cost1k: 5.0, note: "Lowest latency with strong freshness filters and broad publisher coverage." },
-      { id: "exa", benchmark: 79, relevance: 80, freshness: 82, latency: 620, coverage: 72, cost1k: 7.0, note: "Supports news category, slower on breaking-minute updates." },
-      { id: "parallel", benchmark: 71, relevance: 73, freshness: 74, latency: 485, coverage: 62, cost1k: 5.0, note: "Least suited for breaking news; lacks dedicated freshness filter." },
-    ],
-  },
-  academic_content: {
-    label: "Academic Content",
-    rows: [
-      { id: "exa", benchmark: 96, relevance: 96, freshness: 85, latency: 600, coverage: 92, cost1k: 7.0, note: "Best-in-class for arXiv, papers, citations, and conceptual academic search." },
-      { id: "parallel", benchmark: 82, relevance: 83, freshness: 76, latency: 495, coverage: 77, cost1k: 5.0, note: "Good multi-excerpt retrieval for literature review at lower cost." },
-      { id: "tavily", benchmark: 79, relevance: 81, freshness: 82, latency: 545, coverage: 72, cost1k: 8.0, note: "Helpful summaries, less specialized in scholarly repositories." },
-      { id: "brave", benchmark: 70, relevance: 72, freshness: 78, latency: 415, coverage: 65, cost1k: 5.0, note: "General web ranking surfaces fewer deep academic papers." },
-    ],
-  },
-};
-
-const METRIC_INFO = {
-  benchmark: { label: "Benchmark Score", unit: "/ 100", max: 100, lowerBetter: false },
-  relevance: { label: "Relevance", unit: "%", max: 100, lowerBetter: false },
-  freshness: { label: "Freshness", unit: "%", max: 100, lowerBetter: false },
-  latency: { label: "Latency (lower is faster)", unit: " ms", max: 800, lowerBetter: true },
-  coverage: { label: "Unique Source Coverage", unit: "%", max: 100, lowerBetter: false },
-  cost: { label: "List Cost per 1,000 Requests", unit: " USD", max: 10, lowerBetter: true },
+const METRICS = {
+  latency_p50: { label: "Median latency (p50)", unit: " ms", pick: (p) => p.latency_ms.p50, lowerBetter: true, fmt: (v) => Math.round(v) + " ms" },
+  latency_p95: { label: "Slow-tail latency (p95)", unit: " ms", pick: (p) => p.latency_ms.p95, lowerBetter: true, fmt: (v) => Math.round(v) + " ms" },
+  success_rate: { label: "Success rate", unit: "%", pick: (p) => (p.success_rate == null ? null : p.success_rate * 100), lowerBetter: false, fmt: (v) => v.toFixed(0) + "%" },
+  avg_results: { label: "Results per search", unit: "", pick: (p) => p.avg_results, lowerBetter: false, fmt: (v) => v.toFixed(1) },
+  spend: { label: "Measured spend (priced calls only)", unit: " USD", pick: (p) => (p.priced_requests ? p.spend_usd : null), lowerBetter: true, fmt: (v) => "$" + v.toFixed(4) },
 };
 
 const state = {
   providers: [],
-  demo: false,
   selected: null,
   controller: null,
   threads: [],
   activeThreadId: null,
   activeView: "search",
-  analyticsCat: "general_discovery",
-  analyticsMetric: "benchmark",
+  analyticsDays: "",
+  analyticsMetric: "latency_p50",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -165,10 +116,7 @@ function logo(p, large = false) {
   return h("span", { class: large ? "logo logo-lg" : "logo", "aria-hidden": "true" }, img);
 }
 
-const statusBadge = (p) =>
-  state.demo && p.executable
-    ? h("span", { class: "badge demo" }, "Demo data")
-    : h("span", { class: "badge s-" + p.status }, STATUS_LABEL[p.status] || p.status);
+const statusBadge = (p) => h("span", { class: "badge s-" + p.status }, STATUS_LABEL[p.status] || p.status);
 
 function capBadges(p) {
   const caps = p.capabilities.map((c) => h("span", { class: "badge" }, CAP_LABEL[c] || c));
@@ -313,8 +261,8 @@ function recordTurn(turn) {
 }
 
 function scrollChatToBottom() {
-  const scroller = $("chat-scroll");
-  scroller.scrollTop = scroller.scrollHeight;
+  const scroller = $("chat-view");
+  if (scroller) scroller.scrollTop = scroller.scrollHeight;
 }
 
 // ---------- Single Search Engine Dropdown ----------
@@ -413,11 +361,12 @@ function resultCard(r) {
 function costText(c) {
   if (c.basis === "not_billed") return "not billed";
   if (c.amount_usd == null) return "cost unpriced";
+  if (c.amount_usd === 0) return "free tier";
   const kind = c.basis === "provider_reported" ? "provider-reported" : "list-price estimate";
   return "$" + c.amount_usd.toFixed(c.amount_usd < 0.01 ? 4 : 3) + " (" + kind + ")";
 }
 
-function providerBlock(resp) {
+function providerBlock(resp, onRetry) {
   const p = byId(resp.provider);
   const wrap = h("div", {});
   const meta = h(
@@ -428,11 +377,19 @@ function providerBlock(resp) {
     h("span", { class: "meta-pill" }, resp.metrics.latency_ms + " ms"),
     h("span", { class: "meta-pill" }, resp.results.length + " results"),
     h("span", { class: "meta-pill" }, costText(resp.cost)),
-    resp.is_demo ? h("span", { class: "badge demo" }, "DEMO DATA") : null
+    resp.provider_data && resp.provider_data.mcp_tool ? h("span", { class: "meta-pill" }, "via MCP · " + resp.provider_data.mcp_tool) : null
   );
   wrap.append(meta);
   if (resp.status !== "success") {
     wrap.append(h("div", { class: "error", role: "alert" }, (STATUS_LABEL[resp.error_kind] || resp.error_kind || "Error") + ": " + resp.error_message));
+    if (onRetry && ["error", "timeout", "rate_limited"].includes(resp.status)) {
+      const retry = h("button", { type: "button", class: "retry-btn" }, "Retry");
+      retry.addEventListener("click", onRetry);
+      wrap.append(retry);
+    }
+    if (resp.provider_data && resp.provider_data.raw_output) {
+      wrap.append(h("details", { class: "raw" }, h("summary", {}, "Show the server's raw output"), h("pre", {}, resp.provider_data.raw_output)));
+    }
     return wrap;
   }
   if (!resp.results.length) wrap.append(h("div", { class: "empty" }, "No results returned."));
@@ -447,114 +404,65 @@ function buildTurnNode(turn) {
     h("div", { class: "user-msg-text" }, turn.query),
     h("div", { class: "user-msg-meta" }, h("span", { class: "user-msg-tag" }, turn.metaLabel || turn.data.provider))
   );
-  return h("div", { class: "chat-turn" }, userBubble, h("div", { class: "assistant-msg" }, providerBlock(turn.data)));
+  return h("div", { class: "chat-turn" }, userBubble, h("div", { class: "assistant-msg" }, providerBlock(turn.data, () => {
+    state.selected = turn.data.provider;
+    renderSelection();
+    $("query").value = turn.query;
+    $("composer").requestSubmit();
+  })));
 }
 
-// ---------- Analytics & Benchmark Graph ----------
-function tierForIndex(idx, total) {
-  if (idx === 0) return { key: "best", label: "Best" };
-  if (idx === total - 1) return { key: "least", label: "Least" };
-  return { key: "good", label: "Good" };
-}
-
-function renderAnalytics() {
-  const cat = CATEGORY_META[state.analyticsCat] || CATEGORY_META.general_discovery;
-  const rows = [...cat.rows].sort((a, b) => b.benchmark - a.benchmark);
-  const metric = state.analyticsMetric;
-  const mInfo = METRIC_INFO[metric];
-
-  // 1. Podium (Best / Good / Least) with official logos
-  const podium = $("analytics-podium");
-  const picks = [
-    { row: rows[0], tier: "best", title: "Best for " + cat.label },
-    { row: rows[1], tier: "good", title: "Good Option" },
-    { row: rows[rows.length - 1], tier: "least", title: "Least Suited" },
-  ];
-  podium.replaceChildren(
-    ...picks.map(({ row, tier, title }) => {
-      const p = byId(row.id) || { id: row.id, name: row.id };
-      return h(
-        "div",
-        { class: "podium-card tier-" + tier },
-        h("div", { class: "podium-tier" }, title),
-        h("div", { class: "podium-engine" }, logo(p, true), h("strong", {}, p.name)),
-        h("div", { class: "podium-score" }, row.benchmark + " / 100"),
-        h("p", { class: "podium-reason" }, row.note)
-      );
-    })
-  );
-
-  // 2. Visual Bar Graph with official logos
-  $("graph-title").textContent = cat.label + " — " + mInfo.label;
-  const graph = $("analytics-graph");
-  const sortedForMetric = [...rows].sort((a, b) => {
-    const av = metric === "cost" ? a.cost1k : a[metric];
-    const bv = metric === "cost" ? b.cost1k : b[metric];
-    return mInfo.lowerBetter ? av - bv : bv - av;
-  });
-
-  graph.replaceChildren(
-    ...sortedForMetric.map((row) => {
-      const overallIdx = rows.findIndex((x) => x.id === row.id);
-      const tier = tierForIndex(overallIdx, rows.length);
-      const p = byId(row.id) || { id: row.id, name: row.id };
-      const rawVal = metric === "cost" ? row.cost1k : row[metric];
-      const pct = mInfo.lowerBetter
-        ? Math.max(12, Math.round((1 - Math.min(rawVal, mInfo.max) / (mInfo.max * 1.15)) * 100))
-        : Math.max(8, Math.round((rawVal / mInfo.max) * 100));
-      const valText = metric === "cost" ? "$" + rawVal.toFixed(2) : rawVal + mInfo.unit;
-
-      return h(
-        "div",
-        { class: "graph-row" },
-        h(
-          "div",
-          { class: "graph-label" },
-          logo(p),
-          h("span", { class: "graph-label-name" }, p.name),
-          h("span", { class: "tier-tag " + tier.key }, tier.label)
-        ),
-        h("div", { class: "graph-track" }, h("div", { class: "graph-bar " + tier.key, style: "width:" + pct + "%" })),
-        h("div", { class: "graph-val" }, valText)
-      );
-    })
-  );
-
-  // 3. Full Metrics Table
-  const table = h(
-    "table",
-    {},
-    h(
-      "thead",
-      {},
-      h(
-        "tr",
-        {},
-        ...["Engine", "Tier", "Benchmark", "Relevance", "Freshness", "Latency", "Unique Coverage", "Cost / 1k"].map((x) => h("th", {}, x))
+// ---------- Analytics: measured from real searches ----------
+async function renderAnalytics() {
+  const wrapGraph = $("analytics-graph");
+  const wrapTable = $("analytics-table-wrap");
+  wrapGraph.replaceChildren(h("div", { class: "loading-pulse" }, h("span", { class: "dot-pulse" }), "Loading measurements…"));
+  let data;
+  try {
+    data = await api("/api/analytics" + (state.analyticsDays ? "?days=" + state.analyticsDays : ""));
+  } catch (e) {
+    wrapGraph.replaceChildren(h("div", { class: "error", role: "alert" }, "Could not load analytics: " + e.message));
+    return;
+  }
+  $("analytics-note").textContent = data.quality_note;
+  const metric = METRICS[state.analyticsMetric];
+  $("graph-title").textContent = metric.label;
+  if (!data.total_requests) {
+    wrapGraph.replaceChildren(h("div", { class: "empty" }, "No searches recorded yet. Run a search and its measured latency, success rate and cost will appear here."));
+    wrapTable.replaceChildren();
+    return;
+  }
+  const rows = data.providers.map((p) => ({ p, v: metric.pick(p) })).filter((r) => r.v != null);
+  rows.sort((a, b) => (metric.lowerBetter ? a.v - b.v : b.v - a.v));
+  const max = Math.max(...rows.map((r) => r.v), 1e-9);
+  wrapGraph.replaceChildren(
+    ...(rows.length ? rows : []).map(({ p, v }) =>
+      h("div", { class: "graph-row" },
+        h("div", { class: "graph-label" }, logo(p.provider), h("span", { class: "graph-label-name" }, p.name), h("span", { class: "graph-n" }, "n=" + p.requests)),
+        h("div", { class: "graph-track" }, h("div", { class: "graph-bar good", style: "width:" + Math.max(3, Math.round((v / max) * 100)) + "%" })),
+        h("div", { class: "graph-val" }, metric.fmt(v))
       )
     ),
-    h(
-      "tbody",
-      {},
-      ...rows.map((row, idx) => {
-        const tier = tierForIndex(idx, rows.length);
-        const p = byId(row.id) || { id: row.id, name: row.id };
-        return h(
-          "tr",
-          {},
-          h("td", {}, h("div", { class: "td-engine" }, logo(p), h("span", {}, p.name))),
-          h("td", {}, h("span", { class: "tier-tag " + tier.key }, tier.label)),
-          h("td", {}, row.benchmark + " / 100"),
-          h("td", {}, row.relevance + "%"),
-          h("td", {}, row.freshness + "%"),
-          h("td", {}, row.latency + " ms"),
-          h("td", {}, row.coverage + "%"),
-          h("td", {}, "$" + row.cost1k.toFixed(2))
-        );
-      })
-    )
+    ...(rows.length ? [] : [h("div", { class: "empty" }, "No measurements for this metric yet.")])
   );
-  $("analytics-table-wrap").replaceChildren(table);
+  const num = (v, f) => (v == null ? "–" : f(v));
+  const table = h("table", {},
+    h("thead", {}, h("tr", {}, ...["Engine", "Searches", "Succeeded", "Errors", "Timeouts", "p50", "p95", "Results/search", "Spend (priced)"].map((x) => h("th", {}, x)))),
+    h("tbody", {}, ...data.providers.map((p) =>
+      h("tr", {},
+        h("td", {}, h("div", { class: "td-engine" }, logo(p.provider), h("span", {}, p.name))),
+        h("td", {}, p.requests), h("td", {}, p.success + " (" + num(p.success_rate, (v) => Math.round(v * 100) + "%") + ")"),
+        h("td", {}, p.errors + p.rate_limited), h("td", {}, p.timeouts),
+        h("td", {}, num(p.latency_ms.p50, (v) => Math.round(v) + " ms")), h("td", {}, num(p.latency_ms.p95, (v) => Math.round(v) + " ms")),
+        h("td", {}, num(p.avg_results, (v) => v.toFixed(1))),
+        h("td", {}, p.priced_requests ? "$" + p.spend_usd.toFixed(4) + (p.unpriced_successes ? " + " + p.unpriced_successes + " unpriced" : "") : p.unpriced_successes ? p.unpriced_successes + " unpriced" : "–")
+      )))
+  );
+  const cov = data.coverage;
+  const covBlock = cov.compare_runs
+    ? h("p", { class: "analytics-sub" }, "Unique-source share from " + cov.compare_runs + " compare run(s): " + cov.providers.map((x) => x.name + " " + Math.round((x.unique_share || 0) * 100) + "%").join(" · "))
+    : null;
+  wrapTable.replaceChildren(...[table, covBlock].filter(Boolean));
 }
 
 // ---------- provider cards ----------
@@ -571,6 +479,8 @@ function renderCards() {
       h("h3", {}, logo(p), p.name, statusBadge(p)),
       h("p", {}, p.category.replaceAll("_", " ")),
       h("p", {}, p.executable ? p.description : p.status_detail),
+      p.executable && p.status_detail ? h("p", { class: "status-detail" }, p.status_detail) : null,
+      p.transport === "mcp" ? h("p", { class: "status-detail" }, "Connects through MCP at " + p.mcp_host + (p.keyless ? (p.has_key ? " (using your key)" : " (no key needed)") : "")) : null,
       h("div", { class: "caps" }, capBadges(p)),
       p.rate_limit_note ? h("p", {}, p.rate_limit_note) : null
     );
@@ -635,17 +545,13 @@ async function submit(e) {
   } finally {
     $("go").disabled = false;
     $("cancel").hidden = true;
+    loadProviders().catch(() => {}); // statuses change after real calls (Available, Temporarily unavailable)
   }
 }
 
 async function loadProviders() {
   const data = await api("/api/providers");
   state.providers = data.providers;
-  state.demo = data.demo;
-  $("demo-banner").hidden = !data.demo;
-  const pill = $("mode-status-pill");
-  pill.textContent = data.demo ? "Demo Mode" : "Live Mode";
-  pill.className = "status-pill " + (data.demo ? "is-demo" : "is-live");
   if (!state.selected) {
     state.selected = (state.providers.find((p) => p.executable && p.has_key) || state.providers.find((p) => p.executable))?.id || null;
   }
@@ -667,14 +573,6 @@ $("nav-search").addEventListener("click", () => switchView("search"));
 $("nav-analytics").addEventListener("click", () => switchView("analytics"));
 $("nav-providers").addEventListener("click", () => switchView("providers"));
 
-document.querySelectorAll(".cat-pill").forEach((btn) =>
-  btn.addEventListener("click", () => {
-    state.analyticsCat = btn.dataset.cat;
-    document.querySelectorAll(".cat-pill").forEach((x) => x.setAttribute("aria-selected", String(x === btn)));
-    renderAnalytics();
-  })
-);
-
 document.querySelectorAll(".metric-tab").forEach((btn) =>
   btn.addEventListener("click", () => {
     state.analyticsMetric = btn.dataset.metric;
@@ -682,6 +580,15 @@ document.querySelectorAll(".metric-tab").forEach((btn) =>
     renderAnalytics();
   })
 );
+$("analytics-period").addEventListener("change", (e) => {
+  state.analyticsDays = e.target.value;
+  renderAnalytics();
+});
+$("analytics-clear").addEventListener("click", async () => {
+  if (!confirm("Delete all recorded search measurements on this machine?")) return;
+  await api("/api/analytics/clear", {});
+  renderAnalytics();
+});
 
 document.querySelectorAll(".sample-chip").forEach((chip) =>
   chip.addEventListener("click", () => {

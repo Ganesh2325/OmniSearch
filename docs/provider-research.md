@@ -1,5 +1,7 @@
 # Provider research and verification state
 
+> **Update 2026-12-24:** Exa, Parallel and Firecrawl now run through their hosted MCP servers (see the MCP section at the end). The REST notes below for Exa and Parallel describe the old integration and are kept for reference only.
+
 Research date: 2026-12-23. The build sandbox had no direct network access, and the vendors' documentation hosts returned HTTP 403 to fetches. Findings come from web-search snippets of the vendor documentation. Where a fact came only from a third-party page, it is marked.
 
 **No adapter has been run against a live provider API.** Every adapter is tested against hand-written fixtures (`backend/tests/fixtures/`) that follow the documented response shapes. An integration is only "verified" after the manual smoke test at the end of this file passes with a real key.
@@ -42,3 +44,30 @@ python -m omnisearch.cli search --provider brave --json "test" | head -60   # in
 ```
 
 Check: results render with correct titles and URLs, `X-RateLimit-*` headers appear under `provider_data.rate_limit_headers`, and the cost line matches the provider dashboard. Record the date and result in this file.
+
+## MCP servers (added 2026-12-24)
+
+The sandbox could not reach `registry.modelcontextprotocol.io`, so **no pin has been checked against the registry or a live server**. `verified_on` is null in `backend/config/mcp_servers.json` until `python3 -m omnisearch.cli mcp verify` and a real search have passed.
+
+| Engine | Server | Basis | Auth | Open questions |
+|---|---|---|---|---|
+| Exa | `https://mcp.exa.ai/mcp` | exa.ai docs snippets: hosted, keyless at a free rate limit | optional key; header name `x-api-key` assumed | tool name `web_search_exa`; output format unknown |
+| Parallel | `https://mcp.parallel.ai/mcp` | docs.parallel.ai snippets: keyless at lower limits; key as Bearer | optional `Authorization: Bearer` | tool name `web_search`; a separate keyless host `search-mcp.parallel.ai/mcp` also exists |
+| Firecrawl | `https://mcp.firecrawl.dev/v2/mcp` | docs.firecrawl.dev snippets: keyless shared limits, key or OAuth for more | optional Bearer; never put the key in the URL | tool name `firecrawl_search`; registry name `io.github.firecrawl/firecrawl-mcp-server` from a search snippet |
+| Google | none pinned | No Google-published MCP server found. Servers found wrap the Custom Search API, which shuts down 2027-01-01 | n/a | Needs a registry server that reaches Google through a licensed route |
+| DuckDuckGo | none pinned | Community servers exist (most read DuckDuckGo HTML, which is unlicensed scraping) and a hosted commercial one (HasData) | n/a | Choice and ToS risk belong to whoever pins one |
+| Yahoo | none pinned | Only Yahoo Finance data servers found; no web-search server | n/a | none |
+
+**Why tool names are discovered, not hardcoded:** the client calls `tools/list`, picks the first configured name the server really lists, and fills only the parameters that tool's `inputSchema` declares. A renamed tool or parameter produces a clear error naming what the server offers (`mcp tools <id>` prints it).
+
+**Why output parsing is tolerant but strict about failure:** MCP tool output is free text. The parser reads structured JSON, JSON in text, `Title:/URL:` blocks and markdown links. If none match, the search fails with the raw output attached. It never shows an empty success. The formats above were written from common server behaviour and **must be checked against real output**:
+
+```bash
+cd backend && export PYTHONPATH=src
+python3 -m omnisearch.cli mcp tools exa
+python3 -m omnisearch.cli search --provider exa --json "multi-agent frameworks" | head -80
+```
+
+If a server's output is not parsed, send the raw output (it is in `provider_data.raw_output`) and the parser will be extended.
+
+**Cost over MCP:** keyless calls are the provider's free tier and priced at $0. Calls made with your own key are billed by the provider on your account, and the MCP reply carries no per-call cost, so they show as *unpriced* rather than guessed.

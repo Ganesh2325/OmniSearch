@@ -1,152 +1,263 @@
-"""The local console over real loopback HTTP, in demo mode (canned data) and live mode with no keys."""
+"""The local console over real loopback HTTP. Provider traffic goes to fake servers injected by the test only;
+the product code has no demo or canned-data path."""
+
 import http.client
 import json
 import threading
 
 import pytest
 
+from omnisearch.mcp.config import McpConfig, McpServerConfig
+from omnisearch.orchestration.executor import ExecutorConfig
+from omnisearch.orchestration.retry import RetryPolicy
+from omnisearch.providers.brave.adapter import BraveAdapter
+from omnisearch.telemetry import Telemetry
 from omnisearch.web.server import serve
+from tests.conftest import FakeTransport, json_response, load_fixture
+from tests.mcp_fakes import FakeMcpServer, search_tool, text_result
+
+EXA, PAR, FIRE = "https://mcp.exa.test/mcp", "https://mcp.parallel.test/mcp", "https://mcp.firecrawl.test/mcp"
+KV_EXA = "Title: Exa one\nURL: https://shared.example/a\nText: exa snippet\n\nTitle: Exa two\nURL: https://exa-only.example/b\n"
+KV_PAR = "Title: Par one\nURL: https://www.shared.example/a/\nText: parallel excerpt\n\nTitle: Par two\nURL: https://par-only.example/c\n"
 
 
-@pytest.fixture(scope="module")
-def demo_server():
-    httpd = serve("127.0.0.1", 0, demo=True)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    yield httpd.server_address[1]
-    httpd.shutdown()
-    httpd.server_close()
+class Rig:
+    """A running console plus the fakes behind it."""
+
+    def __init__(self, env=None):
+        self.exa = FakeMcpServer(handlers={"web_search": lambda a: text_result(KV_EXA)})
+        self.par = FakeMcpServer(handlers={"web_search": lambda a: text_result(KV_PAR)})
+        self.fire = FakeMcpServer(tools=[search_tool("firecrawl_search")], handlers={"firecrawl_search": lambda a: text_result("No results found.")})
+        self.transport = FakeTransport({EXA: self.exa, PAR: self.par, FIRE: self.fire, BraveAdapter.base_url: json_response(load_fixture("brave_web.sample.json"))})
+        cfg = McpConfig({
+            "exa": McpServerConfig(id="exa", url=EXA, keyless=True, search_tools=("web_search",)),
+            "parallel": McpServerConfig(id="parallel", url=PAR, keyless=True, search_tools=("web_search",)),
+            "firecrawl": McpServerConfig(id="firecrawl", url=FIRE, keyless=True, search_tools=("firecrawl_search",)),
+        })
+        self.telemetry = Telemetry(":memory:")
+        self.httpd = serve("127.0.0.1", 0, env=env if env is not None else {}, mcp_config=cfg, transport=self.transport, telemetry=self.telemetry,
+                           executor_config=ExecutorConfig(timeout_per_provider=5, retry=RetryPolicy(max_attempts=3, base_delay=0, max_delay=0)))
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.port = self.httpd.server_address[1]
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+    def call(self, method, path, body=None, headers=None, raw=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        h = {"Host": f"localhost:{self.port}", **(headers or {})}
+        data = raw
+        if body is not None:
+            data = json.dumps(body)
+            h.setdefault("Content-Type", "application/json")
+        conn.request(method, path, body=data, headers=h)
+        r = conn.getresponse()
+        payload = r.read()
+        out = (r.status, dict(r.getheaders()), payload)
+        conn.close()
+        return out
+
+    def j(self, method, path, body=None, **kw):
+        status, _, payload = self.call(method, path, body, **kw)
+        return status, json.loads(payload)
+
+    def provider(self, pid):
+        return {p["id"]: p for p in self.j("GET", "/api/providers")[1]["providers"]}[pid]
 
 
-@pytest.fixture(scope="module")
-def live_server(monkeypatch_module=None):
-    import os
-    saved = {k: v for k, v in os.environ.items() if k.startswith("OMNISEARCH_KEY_")}
-    for k in saved:
-        del os.environ[k]
-    httpd = serve("127.0.0.1", 0, demo=False)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    yield httpd.server_address[1]
-    httpd.shutdown()
-    httpd.server_close()
-    os.environ.update(saved)
+@pytest.fixture
+def rig():
+    r = Rig()
+    yield r
+    r.close()
 
 
-def call(port, method, path, body=None, headers=None, raw=None):
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-    h = {"Host": f"localhost:{port}", **(headers or {})}
-    data = raw
-    if body is not None:
-        data = json.dumps(body)
-        h.setdefault("Content-Type", "application/json")
-    conn.request(method, path, body=data, headers=h)
-    r = conn.getresponse()
-    payload = r.read()
-    out = (r.status, dict(r.getheaders()), payload)
-    conn.close()
-    return out
-
-
-def jcall(port, method, path, body=None, **kw):
-    status, headers, payload = call(port, method, path, body, **kw)
-    return status, json.loads(payload)
-
-
-def test_index_and_static_assets_have_strict_csp(demo_server):
+def test_pages_have_strict_csp_and_contain_no_demo_content(rig):
     for path in ("/", "/app.js", "/app.css"):
-        status, headers, body = call(demo_server, "GET", path)
+        status, headers, body = rig.call("GET", path)
         assert status == 200 and body
         assert "script-src 'self'" in headers["Content-Security-Policy"] and headers["X-Content-Type-Options"] == "nosniff"
-    assert b"innerHTML" not in call(demo_server, "GET", "/app.js")[2]  # provider text is never parsed as HTML
+        text = body.decode().lower()
+        assert "demo" not in text.replace("demonstrat", "") and "canned" not in text and "simulate-error" not in text, path
+    assert b"innerHTML" not in rig.call("GET", "/app.js")[2]  # provider text is never parsed as HTML
 
 
-def test_provider_list_is_honest_in_demo_mode(demo_server):
-    status, data = jcall(demo_server, "GET", "/api/providers")
+def test_provider_list_is_honest_before_any_call(rig):
+    status, data = rig.j("GET", "/api/providers")
     by = {p["id"]: p for p in data["providers"]}
-    assert data["demo"] is True and len(by) == 11
-    assert not by["google"]["executable"] and by["google"]["status"] == "integration_restricted"
-    assert all(by[p]["status"] != "available" for p in by)  # demo data must never produce a Connected state
-    assert by["brave"]["supported_filters"] == ["country", "freshness", "language"] and by["exa"]["supports_answer"] is False
-    assert by["tavily"]["supports_answer"] is True
+    assert "demo" not in data and len(by) == 11
+    assert by["exa"]["status"] == "not_verified" and by["exa"]["transport"] == "mcp" and by["exa"]["keyless"] and by["exa"]["mcp_host"] == "mcp.exa.test"
+    assert by["brave"]["status"] == "api_key_required" and by["brave"]["transport"] == "api"
+    for pid in ("google", "duckduckgo", "yahoo", "bing", "xai", "openai"):
+        assert not by[pid]["executable"] and by[pid]["transport"] is None and by[pid]["status_detail"]
+    assert all(p["status"] != "available" for p in by.values())  # nothing is Available until a real call succeeds
     raw = json.dumps(data)
-    assert "demo-not-a-real-key" not in raw and "secret" not in raw.lower() and "credential" not in raw.lower()
+    assert "secret" not in raw.lower() and "credential" not in raw.lower()
 
 
-def test_single_search_returns_flagged_demo_results_with_markup_stripped(demo_server):
-    status, d = jcall(demo_server, "POST", "/api/search", {"provider": "brave", "query": "agents", "max_results": 3})
-    assert status == 200 and d["status"] == "success" and d["is_demo"] is True and len(d["results"]) == 3
-    assert all(r["title"].startswith("[DEMO]") and "<" not in r["title"] + (r["snippet"] or "") for r in d["results"])
-    assert d["cost"]["amount_usd"] == 0.005 and d["cost"]["is_estimate"] is True
+def test_real_search_returns_provider_results_and_verifies_the_provider(rig):
+    status, d = rig.j("POST", "/api/search", {"provider": "exa", "query": "agent frameworks", "max_results": 5})
+    assert status == 200 and d["status"] == "success" and [r["url"] for r in d["results"]] == ["https://shared.example/a", "https://exa-only.example/b"]
+    assert d["provider_data"]["mcp_tool"] == "web_search" and d["cost"]["amount_usd"] == 0.0 and d["cost"]["basis"] == "price_book"
+    assert rig.exa.calls == [("web_search", {"query": "agent frameworks", "numResults": 5})]  # the selected provider's server was called
+    assert rig.par.calls == []  # and no other
+    assert rig.provider("exa")["status"] == "available"  # earned by a successful call
+    assert rig.provider("parallel")["status"] == "not_verified"
 
 
-def test_compare_with_one_failing_provider(demo_server):
-    status, d = jcall(demo_server, "POST", "/api/compare", {"providers": ["brave", "exa", "tavily"], "query": "agents simulate-error:exa", "max_results": 5})
+def test_failures_are_reported_and_mark_the_provider_unavailable(rig):
+    rig.exa.http_error = 503
+    _, d = rig.j("POST", "/api/search", {"provider": "exa", "query": "q"})
+    assert d["status"] == "error" and d["error_kind"] == "upstream" and d["results"] == [] and d["metrics"]["attempts"] == 3
+    assert rig.provider("exa")["status"] == "temporarily_unavailable"
+    rig.exa.http_error = None
+    rig.j("POST", "/api/search", {"provider": "exa", "query": "q"})
+    assert rig.provider("exa")["status"] == "available"  # recovers on a real success
+
+
+def test_unparseable_output_returns_the_raw_text_not_fake_results(rig):
+    rig.exa.handlers["web_search"] = lambda a: text_result("unstructured words " * 30)
+    _, d = rig.j("POST", "/api/search", {"provider": "exa", "query": "q"})
+    assert d["status"] == "error" and d["error_kind"] == "parse" and d["results"] == [] and d["provider_data"]["raw_output"].startswith("unstructured")
+
+
+def test_explicitly_empty_results_are_a_real_empty_success(rig):
+    _, d = rig.j("POST", "/api/search", {"provider": "firecrawl", "query": "zzzz"})
+    assert d["status"] == "success" and d["results"] == []
+
+
+def test_unavailable_providers_return_their_reason_and_are_not_recorded(rig):
+    _, d = rig.j("POST", "/api/search", {"provider": "google", "query": "q"})
+    assert d["status"] == "skipped" and d["results"] == [] and "No Google-published MCP server" in d["error_message"]
+    assert rig.j("GET", "/api/analytics")[1]["total_requests"] == 0  # a call that never happened is not a measurement
+
+
+def test_keyed_rest_provider_without_a_key_is_skipped_and_with_a_key_is_called():
+    r = Rig()
+    try:
+        _, d = r.j("POST", "/api/search", {"provider": "brave", "query": "q"})
+        assert d["status"] == "skipped" and d["error_kind"] == "not_configured" and r.transport.requests == []
+    finally:
+        r.close()
+    r = Rig(env={"OMNISEARCH_KEY_BRAVE": "brave-key-123456789"})
+    try:
+        assert r.provider("brave")["has_key"] is True and r.provider("brave")["status"] == "api_key_required"  # saved but untested
+        _, d = r.j("POST", "/api/search", {"provider": "brave", "query": "q"})
+        assert d["status"] == "success" and r.transport.requests[-1].headers["X-Subscription-Token"] == "brave-key-123456789"
+        assert r.provider("brave")["status"] == "available"
+        assert "brave-key-123456789" not in json.dumps(r.j("GET", "/api/providers")[1]) + json.dumps(d)
+    finally:
+        r.close()
+
+
+def test_connection_test_updates_status_and_handles_every_case(rig):
+    _, ok = rig.j("POST", "/api/providers/test", {"provider": "parallel"})
+    assert ok["ok"] is True and "keyless" in ok["message"] and rig.provider("parallel")["status"] == "available"
+    rig.par.http_error = 503
+    _, bad = rig.j("POST", "/api/providers/test", {"provider": "parallel"})
+    assert bad["ok"] is False and rig.provider("parallel")["status"] == "temporarily_unavailable"
+    _, nokey = rig.j("POST", "/api/providers/test", {"provider": "brave"})
+    assert nokey["ok"] is False and "OMNISEARCH_KEY_BRAVE" in nokey["message"]
+    _, restricted = rig.j("POST", "/api/providers/test", {"provider": "google"})
+    assert restricted["ok"] is False and "MCP" in restricted["message"]
+
+
+def test_analytics_are_computed_from_real_executions_only(rig):
+    assert rig.j("GET", "/api/analytics")[1]["providers"] == []  # empty until something real happens
+    for _ in range(3):
+        rig.j("POST", "/api/search", {"provider": "exa", "query": "q"})
+    rig.exa.http_error = 503
+    rig.j("POST", "/api/search", {"provider": "exa", "query": "q"})
+    rig.j("POST", "/api/search", {"provider": "parallel", "query": "q"})
+    _, a = rig.j("GET", "/api/analytics")
+    by = {p["provider"]: p for p in a["providers"]}
+    assert a["source"] == "live" and a["total_requests"] == 5
+    exa = by["exa"]
+    assert exa["requests"] == 4 and exa["success"] == 3 and exa["errors"] == 1 and exa["success_rate"] == 0.75
+    assert exa["latency_ms"]["n"] == 3 and exa["latency_ms"]["p50"] is not None and exa["avg_results"] == 2.0 and exa["name"] == "Exa"
+    assert exa["spend_usd"] == 0.0 and by["parallel"]["requests"] == 1
+    assert a["quality_scores"] is None and "human-reviewed" in a["quality_note"]  # no invented relevance numbers
+    assert rig.j("GET", "/api/analytics?days=1")[1]["total_requests"] == 5
+    assert rig.j("POST", "/api/analytics/clear", {})[1] == {"ok": True}
+    assert rig.j("GET", "/api/analytics")[1]["total_requests"] == 0
+
+
+def test_query_text_is_not_stored(rig):
+    rig.j("POST", "/api/search", {"provider": "exa", "query": "my very private question 12345"})
+    rows = rig.telemetry._db.execute("SELECT * FROM executions").fetchall()
+    assert rows and "private" not in json.dumps(rows)
+
+
+def test_compare_runs_providers_together_and_feeds_coverage(rig):
+    rig.exa.http_error = None
+    _, d = rig.j("POST", "/api/compare", {"providers": ["exa", "parallel", "firecrawl"], "query": "q"})
     by = {r["provider"]: r for r in d["responses"]}
-    assert by["exa"]["status"] == "error" and by["exa"]["error_kind"] == "upstream" and by["exa"]["metrics"]["attempts"] == 3
-    assert by["brave"]["status"] == by["tavily"]["status"] == "success"
+    assert all(r["status"] == "success" for r in by.values())
     c = d["comparison"]
-    assert c["failed_providers"] == ["exa"] and c["common_sources"] >= 1 and c["distinct_sources"] < c["total_results"]
-    assert by["exa"]["cost"]["basis"] == "unpriced" and by["exa"]["results"] == []  # a failed call is never shown as a priced success
+    assert c["distinct_sources"] == 3 and c["common_sources"] == 1  # the shared URL differs only by www and a trailing slash
+    _, a = rig.j("GET", "/api/analytics")
+    assert a["coverage"]["compare_runs"] == 1
+    share = {p["provider"]: p["unique_share"] for p in a["coverage"]["providers"]}
+    assert share["exa"] == 0.5 and share["parallel"] == 0.5
 
 
-def test_tavily_answer_is_labelled_and_separate(demo_server):
-    _, d = jcall(demo_server, "POST", "/api/search", {"provider": "tavily", "query": "q", "include_answer": True})
-    assert d["response_type"] == "grounded_answer" and d["answer"]["generated_by"] == "Tavily" and len(d["results"]) > 0
+def test_one_failing_provider_does_not_block_a_compare(rig):
+    rig.par.http_error = 503
+    _, d = rig.j("POST", "/api/compare", {"providers": ["exa", "parallel"], "query": "q"})
+    by = {r["provider"]: r for r in d["responses"]}
+    assert by["exa"]["status"] == "success" and by["parallel"]["status"] == "error" and d["comparison"]["failed_providers"] == ["parallel"]
 
 
-def test_restricted_provider_never_returns_results(demo_server):
-    _, d = jcall(demo_server, "POST", "/api/search", {"provider": "google", "query": "q"})
-    assert d["status"] == "skipped" and d["results"] == [] and "closed to new customers" in d["error_message"]
-
-
-def test_connection_test_refused_in_demo_mode(demo_server):
-    _, d = jcall(demo_server, "POST", "/api/providers/test", {"provider": "brave"})
-    assert d["ok"] is False and "demo mode" in d["message"]
-
-
-def test_recommend_endpoint(demo_server):
-    _, d = jcall(demo_server, "POST", "/api/recommend", {"query": "Find recent research papers about multi-agent AI frameworks"})
-    assert d["intent"]["name"] == "academic_research" and d["recommended"][0]["provider"] == "exa" and "never run automatically" in d["note"]
-
-
-def test_live_mode_without_keys_reports_missing_key_not_fake_results(live_server):
-    _, d = jcall(live_server, "POST", "/api/search", {"provider": "brave", "query": "q"})
-    assert d["status"] == "skipped" and d["error_kind"] == "not_configured" and d["results"] == [] and d["is_demo"] is False
-    _, t = jcall(live_server, "POST", "/api/providers/test", {"provider": "brave"})
-    assert t["ok"] is False and "OMNISEARCH_KEY_BRAVE" in t["message"]
-    _, p = jcall(live_server, "GET", "/api/providers")
-    assert p["demo"] is False and all(x["has_key"] is False for x in p["providers"])
+def test_recommend_endpoint(rig):
+    _, d = rig.j("POST", "/api/recommend", {"query": "Find recent research papers about multi-agent AI frameworks"})
+    assert d["intent"]["name"] == "academic_research" and d["recommended"][0]["provider"] in ("exa", "parallel") and "never run automatically" in d["note"]
+    assert not {"google", "duckduckgo", "yahoo"} & {r["provider"] for r in d["recommended"]}  # nothing unpinned is recommended
 
 
 @pytest.mark.parametrize("body", [
-    {"provider": "brave"}, {"provider": "brave", "query": "   "}, {"provider": "brave", "query": "x" * 501},
-    {"provider": "nope", "query": "q"}, {"provider": "brave", "query": "q", "max_results": 0}, {"provider": "brave", "query": "q", "max_results": "9"},
-    {"provider": "brave", "query": "q", "freshness": "decade"},
+    {"provider": "exa"}, {"provider": "exa", "query": "   "}, {"provider": "exa", "query": "x" * 501}, {"provider": "nope", "query": "q"},
+    {"provider": "exa", "query": "q", "max_results": 0}, {"provider": "exa", "query": "q", "max_results": "9"}, {"provider": "exa", "query": "q", "freshness": "decade"},
 ])
-def test_input_validation(demo_server, body):
-    status, d = jcall(demo_server, "POST", "/api/search", body)
+def test_input_validation(rig, body):
+    status, d = rig.j("POST", "/api/search", body)
     assert status == 400 and "error" in d
 
 
-def test_compare_needs_two_providers_and_caps_size(demo_server):
-    assert jcall(demo_server, "POST", "/api/compare", {"providers": ["brave"], "query": "q"})[0] == 400
-    assert jcall(demo_server, "POST", "/api/compare", {"providers": ["brave", "brave"], "query": "q"})[0] == 400
+def test_unsupported_filter_is_reported_by_the_provider(rig):
+    _, d = rig.j("POST", "/api/search", {"provider": "exa", "query": "q", "freshness": "week"})
+    assert d["status"] == "skipped" and "does not support search filters" in d["error_message"]
 
 
-def test_dns_rebinding_and_cross_origin_are_blocked(demo_server):
-    assert call(demo_server, "GET", "/api/providers", headers={"Host": "evil.example"})[0] == 403
-    assert call(demo_server, "POST", "/api/search", {"provider": "brave", "query": "q"}, headers={"Origin": "http://evil.example"})[0] == 403
-    assert call(demo_server, "POST", "/api/search", {"provider": "brave", "query": "q"}, headers={"Origin": f"http://localhost:{demo_server}"})[0] == 200
+def test_compare_needs_two_providers(rig):
+    assert rig.j("POST", "/api/compare", {"providers": ["exa"], "query": "q"})[0] == 400
+    assert rig.j("POST", "/api/compare", {"providers": ["exa", "exa"], "query": "q"})[0] == 400
 
 
-def test_post_hardening(demo_server):
-    assert call(demo_server, "POST", "/api/search", raw="provider=brave&query=x", headers={"Content-Type": "application/x-www-form-urlencoded"})[0] == 415
-    assert call(demo_server, "POST", "/api/search", raw="not json", headers={"Content-Type": "application/json"})[0] == 400
-    assert call(demo_server, "POST", "/api/search", raw="[1]", headers={"Content-Type": "application/json"})[0] == 400
-    assert call(demo_server, "POST", "/api/search", raw="x" * 40000, headers={"Content-Type": "application/json"})[0] == 413
-    assert call(demo_server, "GET", "/nope")[0] == 404 and call(demo_server, "POST", "/nope", {})[0] == 404
-    assert call(demo_server, "GET", "/../../etc/passwd")[0] == 404  # static files are a fixed allow-list
+def test_dns_rebinding_and_cross_origin_are_blocked(rig):
+    assert rig.call("GET", "/api/providers", headers={"Host": "evil.example"})[0] == 403
+    assert rig.call("POST", "/api/search", {"provider": "exa", "query": "q"}, headers={"Origin": "http://evil.example"})[0] == 403
+    assert rig.call("POST", "/api/search", {"provider": "exa", "query": "q"}, headers={"Origin": f"http://localhost:{rig.port}"})[0] == 200
+    assert rig.call("POST", "/api/analytics/clear", {}, headers={"Origin": "http://evil.example"})[0] == 403
 
 
-def test_estimate_endpoint(demo_server):
-    _, d = jcall(demo_server, "GET", "/api/estimate?provider=brave&product=brave_search")
+def test_post_hardening(rig):
+    jh = {"Content-Type": "application/json"}
+    assert rig.call("POST", "/api/search", raw="provider=exa&query=x", headers={"Content-Type": "application/x-www-form-urlencoded"})[0] == 415
+    assert rig.call("POST", "/api/search", raw="not json", headers=jh)[0] == 400
+    assert rig.call("POST", "/api/search", raw="[1]", headers=jh)[0] == 400
+    assert rig.call("POST", "/api/search", raw="x" * 40000, headers=jh)[0] == 413
+    assert rig.call("GET", "/nope")[0] == 404 and rig.call("POST", "/nope", {})[0] == 404
+    assert rig.call("GET", "/../../etc/passwd")[0] == 404
+    assert rig.call("GET", "/logos/..%2f..%2fserver.py")[0] == 404 and rig.call("GET", "/logos/nothing.svg")[0] == 404
+
+
+def test_logos_are_served_for_every_provider(rig):
+    for pid in [p["id"] for p in rig.j("GET", "/api/providers")[1]["providers"]]:
+        status, headers, body = rig.call("GET", f"/logos/{pid}.svg")
+        assert status == 200 and headers["Content-Type"].startswith("image/svg+xml") and b"<svg" in body, pid
+
+
+def test_estimate_endpoint(rig):
+    _, d = rig.j("GET", "/api/estimate?provider=brave&product=brave_search")
     assert d["1000"]["amount_usd"] == 5.0 and d["10000"]["amount_usd"] == 50.0

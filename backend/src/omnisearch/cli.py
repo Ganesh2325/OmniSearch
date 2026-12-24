@@ -8,6 +8,11 @@ They are never printed. This is a developer tool; the product UI/API sit on top 
     omnisearch compare --providers brave,exa "multi-agent frameworks"
     omnisearch recommend "find recent research papers about multi-agent AI frameworks"
     omnisearch estimate --provider brave --product brave_search --requests 10000
+
+    omnisearch mcp search duckduckgo              # look servers up in the official MCP registry
+    omnisearch mcp tools exa                      # connect to a pinned server and list its real tools and parameters
+    omnisearch mcp verify                         # check every pin against the registry
+    omnisearch mcp pin duckduckgo --registry-name NAME --url URL --search-tool TOOL --yes
 """
 
 from __future__ import annotations
@@ -21,7 +26,11 @@ from dataclasses import asdict
 from pathlib import Path
 
 from omnisearch.analysis.compare import compare_responses
-from omnisearch.domain.models import ProviderResponse, SearchRequest
+from omnisearch.domain.models import ProviderError, ProviderResponse, SearchRequest
+from omnisearch.mcp.adapter import McpSearchAdapter
+from omnisearch.mcp.client import McpClient
+from omnisearch.mcp.config import AuthConfig, McpConfigError, McpServerConfig
+from omnisearch.mcp.registry import RegistryClient
 from omnisearch.orchestration.executor import SearchExecutor
 from omnisearch.pricing.book import PriceBook
 from omnisearch.providers.base import Credential
@@ -125,11 +134,94 @@ async def _run(args: argparse.Namespace) -> int:
         print(rec.note)
         return 0
 
+    if args.cmd == "mcp":
+        return await _run_mcp(args, registry, creds)
+
     if args.cmd == "estimate":
         for n in (1, 1000, 10000) if args.requests is None else (args.requests,):
             c = book.estimate(args.provider, args.product, n)
             print(f"{n} requests: " + (f"${c.total:.4f}".rstrip("0").rstrip(".") + f" ({c.basis}, list price)" if c.total is not None else f"unpriced: {c.note}"))
         return 0
+    return 2
+
+
+async def _run_mcp(args: argparse.Namespace, registry: ProviderRegistry, creds: dict[str, Credential]) -> int:
+    transport = UrllibTransport()
+    reg = RegistryClient(transport)
+    cfg_store = registry.mcp_config
+    try:
+        if args.mcp_cmd == "search":
+            entries = await reg.search(args.query, args.limit)
+            if not entries:
+                print("No servers found.")
+            for e in entries:
+                print(f"{e.name}  v{e.version}\n  {e.description}")
+                if e.repository:
+                    print(f"  repo: {e.repository}")
+                for r in e.remotes:
+                    print(f"  remote ({r.type}): {r.url}" + (f"  headers: {', '.join(r.headers)}" if r.headers else ""))
+                for p in e.packages:
+                    print(f"  local package (not supported, runs third-party code): {p}")
+                if not e.remotes:
+                    print("  not usable here: no hosted remote")
+            print("\nRegistry entries are untrusted. Review the repository and terms before pinning.")
+            return 0
+        if args.mcp_cmd == "tools":
+            adapter = registry.get(args.id)
+            if not isinstance(adapter, McpSearchAdapter) or not adapter.server.url:
+                print(f"{args.id} has no MCP server pinned.")
+                return 1
+            cred = creds.get(args.id)
+            headers = {adapter.server.auth.header: f"{adapter.server.auth.scheme} {cred.reveal()}".strip()} if cred else {}
+            client = McpClient(transport, adapter.server.url, adapter.info.name, headers)
+            tools = await client.ensure_ready()
+            print(f"{adapter.info.name}: {client.server_info.get('name', '?')} at {adapter.server.url}  ({'with key' if cred else 'keyless'})")
+            for t in tools.values():
+                props = t.input_schema.get("properties") or {}
+                req = set(t.input_schema.get("required") or [])
+                print(f"  {t.name}({', '.join(k + ('*' if k in req else '') for k in props)})  {t.description[:100]}")
+            want = adapter.server.search_tools
+            print("configured search_tools:", list(want), "->", "OK" if any(w in tools for w in want) else "NOT FOUND, update config/mcp_servers.json")
+            return 0
+        if args.mcp_cmd == "verify":
+            bad = 0
+            for c in cfg_store.all():
+                if not c.url:
+                    print(f"{c.id:11} not pinned")
+                    continue
+                if not c.registry_name:
+                    print(f"{c.id:11} no registry_name recorded (source: {c.source or 'none'}); cannot verify against the registry")
+                    continue
+                ok, msg = await reg.verify(c)
+                bad += 0 if ok else 1
+                print(f"{c.id:11} {'OK  ' if ok else 'FAIL'} {msg}")
+            return 1 if bad else 0
+        if args.mcp_cmd == "pin":
+            found = [e for e in await reg.search(args.registry_name, 20) if e.name == args.registry_name]
+            if not found:
+                print(f"'{args.registry_name}' is not in the registry.")
+                return 1
+            entry = found[0]
+            if args.url.rstrip("/") not in {r.url.rstrip("/") for r in entry.remotes}:
+                print("That URL is not one of the registry's remotes for this server:")
+                for r in entry.remotes:
+                    print("  ", r.url)
+                return 1
+            print(f"About to pin {args.id} -> {args.url}\n  registry: {entry.name} v{entry.version}\n  {entry.description}\n  repo: {entry.repository}")
+            if not args.yes:
+                print("Re-run with --yes after reviewing the server and its terms. Search queries will be sent to it.")
+                return 2
+            from datetime import date
+            cfg_store.pin(McpServerConfig(
+                id=args.id, url=args.url, keyless=args.keyless, auth=AuthConfig(args.auth_header, args.auth_scheme),
+                search_tools=tuple(args.search_tool), registry_name=entry.name, source="official MCP registry", verified_on=date.today().isoformat(),
+                notes=f"Pinned from registry entry v{entry.version}; confirm tool names with `mcp tools {args.id}`.",
+            ))
+            print(f"Pinned. Run `mcp tools {args.id}` to confirm the tool names, then restart the console.")
+            return 0
+    except (McpConfigError, ProviderError) as exc:
+        print(f"error: {getattr(exc, 'message', exc)}")
+        return 1
     return 2
 
 
@@ -153,6 +245,23 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--provider", required=True)
     e.add_argument("--product", required=True)
     e.add_argument("--requests", type=int)
+    m = sub.add_parser("mcp", help="work with MCP servers and the official registry")
+    msub = m.add_subparsers(dest="mcp_cmd", required=True)
+    ms = msub.add_parser("search")
+    ms.add_argument("query")
+    ms.add_argument("--limit", type=int, default=10)
+    mt = msub.add_parser("tools")
+    mt.add_argument("id")
+    msub.add_parser("verify")
+    mp = msub.add_parser("pin")
+    mp.add_argument("id")
+    mp.add_argument("--registry-name", required=True)
+    mp.add_argument("--url", required=True)
+    mp.add_argument("--search-tool", action="append", required=True)
+    mp.add_argument("--keyless", action="store_true")
+    mp.add_argument("--auth-header", default="Authorization")
+    mp.add_argument("--auth-scheme", default="Bearer")
+    mp.add_argument("--yes", action="store_true")
     args = p.parse_args(argv)
     try:
         return asyncio.run(_run(args))

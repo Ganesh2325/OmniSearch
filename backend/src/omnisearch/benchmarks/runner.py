@@ -44,7 +44,6 @@ class BenchmarkDataset:
     name: str
     version: str
     queries: tuple[BenchmarkQuery, ...]
-    is_demo: bool = False  # demonstration data must be labelled in every view
 
     @classmethod
     def from_file(cls, path: str | Path) -> BenchmarkDataset:
@@ -58,7 +57,7 @@ class BenchmarkDataset:
             )
             for q in data["queries"]
         )
-        return cls(data["name"], data["version"], qs, bool(data.get("is_demo", False)))
+        return cls(data["name"], data["version"], qs)
 
 
 @dataclass
@@ -101,7 +100,6 @@ class ProviderSummary:
 class BenchmarkResult:
     dataset: str
     version: str
-    is_demo: bool
     providers: list[str]
     settings: dict
     runs: list[QueryRun]
@@ -137,7 +135,7 @@ async def run_benchmark(
     comparable = [q.id for q in dataset.queries if ok_by_query[q.id] >= set(provider_ids)]
     excluded = [q.id for q in dataset.queries if q.id not in comparable]
     return BenchmarkResult(
-        dataset=dataset.name, version=dataset.version, is_demo=dataset.is_demo, providers=list(provider_ids),
+        dataset=dataset.name, version=dataset.version, providers=list(provider_ids),
         settings={"max_results": max_results, "k": 10, "relevance_threshold": m.DEFAULT_THRESHOLD},
         runs=runs, comparable_query_ids=comparable, excluded_query_ids=excluded,
         summaries=summarize(runs, provider_ids, set(comparable)),

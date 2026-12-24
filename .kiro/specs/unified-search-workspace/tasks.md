@@ -2,7 +2,7 @@
 
 `[x]` = implemented and verified by the commands in `.kiro/steering/quality.md`. `[ ]` = not done. **Blocked** items need network access to package registries or provider documentation, which the build sandbox did not have (pip and npm returned 403, so FastAPI, SQLAlchemy, Next.js and React could not be installed or run).
 
-Verification at last update: `pytest` 209 passed, `ruff` clean, `mypy` clean (53 files), browser check 40/40 (`backend/tests/e2e/run_ui_check.sh`).
+Verification at last update: `pytest` 258 passed, `ruff` clean, `mypy` clean (58 files), browser check 40/40 (`backend/tests/e2e/run_ui_check.sh`). Nothing has run against a live provider or the live MCP registry.
 
 ## Phase 0: Audit and specification
 - [x] 0.1 Audit repository (empty, no commits). Greenfield.
@@ -10,7 +10,7 @@ Verification at last update: `pytest` 209 passed, `ruff` clean, `mypy` clean (53
 - [x] 0.3 Steering files and this spec.
 
 ## Phase 1: Product foundation (frontend)
-- [x] 1.0 Interim stdlib local console (`omnisearch.web`): provider selector, single, compare and recommend modes, demo mode, provider cards. Not the production UI.
+- [x] 1.0 Interim stdlib local console (`omnisearch.web`): provider selector, single search, analytics from recorded searches, provider cards. Not the production UI.
 - [ ] 1.1 **Blocked** Scaffold Next.js + TypeScript + Tailwind + shadcn/ui.
 - [ ] 1.2 Design tokens, light/dark theme, app shell with compact sidebar and mobile nav.
 - [ ] 1.3 `ProviderLogo`, `ProviderStatus`, `ProviderSelector`, `SearchComposer`.
@@ -32,6 +32,18 @@ Verification at last update: `pytest` 209 passed, `ruff` clean, `mypy` clean (53
 - [ ] 2b.2 **Blocked** SQLAlchemy models and Alembic migration for the schema in `design.md` section 4.
 - [ ] 2b.3 Auth (registration, login, sessions, CSRF), account isolation tests.
 - [ ] 2b.4 Provider connect/test/delete endpoints.
+
+## Phase 2c: MCP integration
+- [x] 2c.1 Streamable-HTTP MCP client (JSON and SSE replies, session id, session re-establish, error mapping), tested against a fake and over real loopback HTTP.
+- [x] 2c.2 Pinned server config with URL validation (https only, no secrets in URL, loopback opt-in).
+- [x] 2c.3 Schema-driven tool selection and arguments; tolerant output parser that fails loudly and keeps raw text.
+- [x] 2c.4 Exa, Parallel, Firecrawl search over MCP. Old Exa and Parallel REST adapters removed.
+- [x] 2c.5 Registry client plus CLI `mcp search | tools | verify | pin`; `pin` refuses URLs the registry does not list.
+- [x] 2c.6 Google, DuckDuckGo, Yahoo as MCP slots with no server pinned (honest status and instructions).
+- [x] 2c.7 Demo mode, demo data and hardcoded analytics removed; analytics now come from a local SQLite record of real searches.
+- [ ] 2c.8 **Needs network** Run `mcp verify` and a real search against each live server; confirm tool names, parameters, auth header and output format; fill `verified_on`.
+- [ ] 2c.9 Choose and pin a licensed MCP server for Google, DuckDuckGo and Yahoo (a decision with terms-of-service implications).
+- [ ] 2c.10 Firecrawl scrape/crawl and Exa/Parallel fetch tools for extraction (Phase 7).
 
 ## Phase 3: Search execution
 - [x] 3.1 Single-provider execution with timeout, bounded retry, breaker, error containment.
