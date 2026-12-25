@@ -266,7 +266,7 @@ def test_unparseable_output_is_an_error_not_an_empty_success():
 
 def test_mcp_providers_refuse_filters_they_cannot_apply():
     a = adapter_for(ExaAdapter, FakeMcpServer())
-    for kw in ({"freshness": "week"}, {"include_domains": ("a.com",)}, {"country": "US"}):
+    for kw in ({"include_domains": ("a.com",)}, {"country": "US"}, {"language": "en"}):
         with pytest.raises(ProviderError) as e:
             run(a.search(SearchRequest(query="q", **kw), None))
         assert e.value.kind == ErrorKind.UNSUPPORTED
@@ -340,7 +340,7 @@ def test_loopback_needs_explicit_opt_in():
 
 def test_shipped_config_is_valid_and_honest():
     cfg = McpConfig.load(Path(__file__).resolve().parents[1] / "config" / "mcp_servers.json")
-    for sid in ("exa", "parallel", "firecrawl"):
+    for sid in ("exa", "parallel", "firecrawl", "tavily"):
         s = cfg.get(sid)
         assert s.configured and s.keyless and s.url.startswith("https://") and s.search_tools and s.source
         assert s.verified_on is None  # nothing is claimed as verified until checked against a live server
@@ -349,7 +349,7 @@ def test_shipped_config_is_valid_and_honest():
         assert s.url.startswith("https://mcp.jojapi.com/") and s.key_env == "OMNISEARCH_KEY_JOJAPI" and not s.keyless
         assert s.third_party and s.metered and s.json_only and s.verify_by_search and s.verified_on is None
     y = cfg.get("yahoo")
-    assert y.url == "https://yahooslurp.seoapi.com/mcp" and y.auto_select == "search_named_only" and y.third_party and y.verified_on is None
+    assert not y.configured and y.url == "https://yahooslurp.seoapi.com/mcp" and y.auto_select == "search_named_only" and y.third_party and y.verified_on is None
 
 
 def test_pin_round_trip_writes_atomically(tmp_path):

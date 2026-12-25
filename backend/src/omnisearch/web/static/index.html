@@ -83,7 +83,7 @@
         <section id="welcome-hero" class="welcome-hero">
           <div id="hero-logo" class="hero-logo" aria-hidden="true"></div>
           <h2>Search with your chosen engine.</h2>
-          <p>Pick a search engine from the dropdown below and run your query, or switch to Analytics to compare engine performance by problem category.</p>
+          <p>Pick one engine, or choose Compare engines to send the same query to all of them side by side. You can start new searches while others are still running.</p>
         </section>
 
         <section id="output" class="chat-thread" aria-live="polite"></section>
@@ -150,7 +150,25 @@
       <form id="composer" class="composer" autocomplete="off">
         <div class="composer-input-wrap">
           <label for="query" class="sr">Search query</label>
-          <textarea id="query" rows="2" maxlength="500" placeholder="Ask anything or enter a search query… (Enter to send, Shift+Enter for newline)" required></textarea>
+          <textarea id="query" rows="1" maxlength="500" placeholder="Ask anything or enter a search query… (Enter to send, Shift+Enter for newline)" required></textarea>
+        </div>
+
+        <div class="row composer-options">
+          <div class="mode-toggle" role="group" aria-label="Search mode">
+            <button type="button" class="mode-btn" data-mode="single" aria-pressed="true">One engine</button>
+            <button type="button" class="mode-btn" data-mode="compare" aria-pressed="false">Compare engines</button>
+          </div>
+          <label class="opt">Time
+            <select id="freshness">
+              <option value="auto">Auto</option>
+              <option value="any">Any time</option>
+              <option value="day">Past 24 hours</option>
+              <option value="week">Past week</option>
+              <option value="month">Past month</option>
+              <option value="year">Past year</option>
+            </select>
+          </label>
+          <label class="opt" title="Also searches up to 3 related queries. More results, more calls."><input type="checkbox" id="deep"> Deep search</label>
         </div>
 
         <div class="row composer-controls">
@@ -163,17 +181,21 @@
             <ul id="provider-list" role="listbox" aria-label="Search engine" hidden></ul>
           </div>
 
+          <div id="engine-picks" class="engine-picks" hidden></div>
+
           <div class="composer-submit-group">
             <button type="button" id="cancel" class="cancel-btn" hidden>Stop</button>
             <button type="submit" id="go" class="primary">Search</button>
           </div>
         </div>
-        <p class="privacy" id="privacy">API keys remain on the server.</p>
+        <p id="notice" class="notice" role="alert"></p>
+        <div class="footnotes"><p class="privacy" id="privacy">No API keys are needed.</p><p class="privacy" id="llm-status"></p></div>
       </form>
     </footer>
   </div>
 </div>
 
+<script src="/chat.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from omnisearch.analysis.compare import Comparison
+from omnisearch.analysis.compare import Comparison, canonical_url
 from omnisearch.domain.models import ProviderResponse
 from omnisearch.pricing.book import PriceBook
 
@@ -33,7 +33,7 @@ def response_view(resp: ProviderResponse, book: PriceBook) -> dict[str, Any]:
         "error_kind": resp.error_kind.value if resp.error_kind else None,
         "error_message": resp.error_message,
         "results": [
-            {"rank": r.rank, "title": r.title, "url": r.url, "display_url": r.display_url, "snippet": r.snippet, "published_at": r.published_at,
+            {"canonical_url": canonical_url(r.url), "rank": r.rank, "title": r.title, "url": r.url, "display_url": r.display_url, "snippet": r.snippet, "published_at": r.published_at,
              "favicon_url": r.favicon_url, "source_domain": r.source_domain, "highlights": r.highlights, "score": r.score, "metadata": r.metadata}
             for r in resp.results
         ],

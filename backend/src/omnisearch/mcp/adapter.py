@@ -7,9 +7,12 @@ import dataclasses
 import hashlib
 import re
 import time
+import uuid
+from datetime import date, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
+from omnisearch.analysis.recency import WINDOW_DAYS
 from omnisearch.domain.models import (
     Capability,
     ErrorKind,
@@ -62,13 +65,41 @@ def declares_query(tool: ToolInfo) -> bool:
     return _wrapper(props) is not None or any(q in props for q in QUERY_PROPS)
 
 
-def build_arguments(tool: ToolInfo, query: str, max_results: int, fixed: dict[str, Any]) -> dict[str, Any]:
+_TBS = {"day": "qdr:d", "week": "qdr:w", "month": "qdr:m", "year": "qdr:y"}
+_DATE_PROPS = ("startPublishedDate", "start_published_date", "after_date", "start_date")
+_DATE_WRAPPERS = ("advanced_settings", "source_policy")
+
+
+def date_filter_args(props: dict[str, Any], freshness: str | None, today: date | None = None) -> dict[str, Any]:
+    """The tool's own date filter, if it declares one OmniSearch understands. Empty when it does not."""
+    if not freshness:
+        return {}
+    today = today or date.today()
+
+    def accepts(name: str, value: str) -> bool:
+        spec = props.get(name)
+        return isinstance(spec, dict) and (value in spec["enum"] if isinstance(spec.get("enum"), list) else spec.get("type") in (None, "string"))
+
+    if accepts("tbs", _TBS[freshness]):
+        return {"tbs": _TBS[freshness]}
+    for name in ("time_range", "timeRange", "freshness"):
+        if accepts(name, freshness):
+            return {name: freshness}
+    for name in _DATE_PROPS:
+        if name in props:
+            return {name: (today - timedelta(days=WINDOW_DAYS[freshness])).isoformat()}
+    return {}
+
+
+def build_arguments(
+    tool: ToolInfo, query: str, max_results: int, fixed: dict[str, Any], freshness: str | None = None, today: date | None = None
+) -> dict[str, Any]:
     """Fill the tool's declared parameters. Unknown parameters are never invented."""
     props = _properties(tool.input_schema)
     required = list(tool.input_schema.get("required") or [])
     nested = _wrapper(props)
     if nested:
-        inner = build_arguments(ToolInfo(tool.name, "", props[nested]), query, max_results, fixed)
+        inner = build_arguments(ToolInfo(tool.name, "", props[nested]), query, max_results, fixed, freshness, today)
         outer = _defaults(props, [r for r in required if r != nested])
         return {**outer, nested: inner}
     args: dict[str, Any] = {}
@@ -84,6 +115,19 @@ def build_arguments(tool: ToolInfo, query: str, max_results: int, fixed: dict[st
         if name in props:
             args[name] = _typed(props[name], max_results)
             break
+    dated = date_filter_args(props, freshness, today)
+    args.update(dated)
+    if freshness and freshness != "year":
+        topic = props.get("topic")
+        if isinstance(topic, dict) and "news" in (topic.get("enum") or []):
+            args["topic"] = "news"
+    if freshness and "objective" in args and isinstance(args["objective"], str):
+        since = (today or date.today()) - timedelta(days=WINDOW_DAYS[freshness])
+        args["objective"] += f" Only include results published after {since.isoformat()}."
+    if "session_id" in required and "session_id" not in args:
+        args["session_id"] = f"omnisearch-{uuid.uuid4().hex}"
+    if "model_name" in required and "model_name" not in args:
+        args["model_name"] = "omnisearch"
     for k, v in fixed.items():
         if k in props:
             args[k] = v
@@ -163,9 +207,17 @@ class McpSearchAdapter(ProviderAdapter):
             headers: dict[str, str] = {}
             if credential is not None:
                 headers[cfg.auth.header] = f"{cfg.auth.scheme} {credential.reveal()}".strip()
+            else:
+                headers.update(cfg.keyless_headers)
             assert cfg.url is not None
             client = self._clients[key] = McpClient(self._transport, cfg.url, f"{self.info.name}", headers, timeout=self.default_timeout)
         return client
+
+    def _discard(self, client: McpClient) -> None:
+        """Forget a session without mutating it: parallel searches may still be using it."""
+        for key, value in list(self._clients.items()):
+            if value is client:
+                del self._clients[key]
 
     def _pick_tool(self, tools: dict[str, ToolInfo]) -> ToolInfo:
         tool = select_tool(tools, self._config.search_tools, self._config.auto_select)
@@ -194,7 +246,7 @@ class McpSearchAdapter(ProviderAdapter):
 
     def validate(self, request: SearchRequest) -> None:
         super().validate(request)
-        if request.freshness or request.include_domains or request.exclude_domains or request.country or request.language:
+        if request.include_domains or request.exclude_domains or request.country or request.language:
             raise ProviderError(ErrorKind.UNSUPPORTED, f"{self.info.name} over MCP does not support search filters in this app", retryable=False)
 
     async def search(self, request: SearchRequest, credential: Credential | None, timeout: float | None = None) -> ProviderResponse:
@@ -220,7 +272,7 @@ class McpSearchAdapter(ProviderAdapter):
         try:
             tools = await client.ensure_ready()
             tool = self._pick_tool(tools)
-            args = build_arguments(tool, request.query.strip(), request.max_results, self._config.fixed_args)
+            args = build_arguments(tool, request.query.strip(), request.max_results, self._config.fixed_args, request.freshness)
             started = time.perf_counter()
             sent = True
             result = await asyncio.wait_for(client.call_tool(tool.name, args), timeout=timeout or self.default_timeout)
@@ -228,10 +280,10 @@ class McpSearchAdapter(ProviderAdapter):
         except ProviderError as exc:
             exc.reached_provider = sent and exc.kind == ErrorKind.TIMEOUT  # type: ignore[attr-defined]
             if exc.kind in (ErrorKind.AUTH, ErrorKind.UPSTREAM, ErrorKind.NETWORK, ErrorKind.TIMEOUT):
-                client.reset()  # next attempt starts a fresh session
+                self._discard(client)  # next attempt starts a fresh session
             raise
         except TimeoutError as exc:
-            client.reset()
+            self._discard(client)
             timed_out = ProviderError(ErrorKind.TIMEOUT, f"{self.info.name} timed out")
             timed_out.reached_provider = sent  # type: ignore[attr-defined]
             raise timed_out from exc
@@ -254,7 +306,8 @@ class McpSearchAdapter(ProviderAdapter):
             usage=usage, metrics=Metrics(latency_ms=latency_ms, result_count=len(results)), status=ExecutionStatus.SUCCESS,
             provider_data={"transport": "mcp", "mcp_tool": tool.name, "mcp_server": (client.server_info or {}).get("name"),
                            "mcp_host": self._host(), "mcp_handshake_ms": client.handshake_ms, "keyless": credential is None,
-                           "third_party": self._config.third_party},
+                           "third_party": self._config.third_party,
+                           "date_filter": None if not request.freshness else ("server" if date_filter_args(_properties(tool.input_schema), request.freshness) else "local")},
         )
 
     def _billing_hint(self, credential: Credential | None) -> str | None:
@@ -268,8 +321,8 @@ class McpSearchAdapter(ProviderAdapter):
         if credential is None and not self._config.keyless:
             return False, f"No key set. Export {self.key_variable} and restart.", ErrorKind.NOT_CONFIGURED
         try:
+            self._discard(self._client(credential))
             client = self._client(credential)
-            client.reset()
             tools = await asyncio.wait_for(client.ensure_ready(), timeout=timeout)
             tool = self._pick_tool(tools)
         except ProviderError as exc:

@@ -2,7 +2,7 @@
 
 `[x]` = implemented and verified by the commands in `.kiro/steering/quality.md`. `[ ]` = not done. **Blocked** items need network access to package registries or provider documentation, which the build sandbox did not have (pip and npm returned 403, so FastAPI, SQLAlchemy, Next.js and React could not be installed or run).
 
-Verification at last update: `pytest` 279 passed, `ruff` clean, `mypy` clean (58 files), browser check 49/49 (`backend/tests/e2e/run_ui_check.sh`). Nothing has run against a live provider or the live MCP registry.
+Verification at last update: `pytest` 291 passed, `ruff` clean, `mypy` clean (62 files), browser check 39/39. No live provider or real Ollama has been run from the build sandbox.
 
 ## Phase 0: Audit and specification
 - [x] 0.1 Audit repository (empty, no commits). Greenfield.
@@ -46,6 +46,13 @@ Verification at last update: `pytest` 279 passed, `ruff` clean, `mypy` clean (58
 - [ ] 2c.9b **Needs network and a key** Confirm tool names and output for Google and DuckDuckGo.
 - [ ] 2c.9c Yahoo: replace the pin with a real web-search server (the supplied one is a crawler IP checker).
 - [ ] 2c.10 Firecrawl scrape/crawl and Exa/Parallel fetch tools for extraction (Phase 7).
+
+## Phase 2d: Keyless engines, parallel chats, comparison
+- [x] 2d.1 Exa, Tavily, Parallel, Firecrawl keyless over MCP; other engines shown as coming soon.
+- [x] 2d.2 Parallel chats, side-by-side compare, scorecard, user relevance ratings.
+- [x] 2d.3 Recency detection, date filtering, client-side paging, related queries.
+- [x] 2d.4 Local DeepSeek (Ollama) for related queries and labelled relevance grading.
+- [ ] 2d.5 **Needs network** Verify the four live servers and a real Ollama.
 
 ## Phase 3: Search execution
 - [x] 3.1 Single-provider execution with timeout, bounded retry, breaker, error containment.

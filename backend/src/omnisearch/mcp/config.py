@@ -53,6 +53,7 @@ class McpServerConfig:
     third_party: bool = False
     metered: bool = False
     timeout_s: float | None = None
+    keyless_headers: dict[str, str] = field(default_factory=dict)  # sent only when there is no key
 
     @property
     def configured(self) -> bool:
@@ -130,6 +131,7 @@ class McpConfig:
                 key_env=key_env, json_only=bool(raw.get("json_only", False)), auto_select=auto,
                 verify_by_search=bool(raw.get("verify_by_search", False)), third_party=bool(raw.get("third_party", False)),
                 metered=bool(raw.get("metered", False)), timeout_s=raw.get("timeout_s"),
+                keyless_headers={str(k): str(v) for k, v in (raw.get("keyless_headers") or {}).items()},
             )
         return cls(servers, p)
 
@@ -148,7 +150,7 @@ class McpConfig:
             "source": server.source, "verified_on": server.verified_on, "notes": server.notes,
             "key_env": server.key_env, "json_only": server.json_only, "auto_select": server.auto_select,
             "verify_by_search": server.verify_by_search, "third_party": server.third_party, "metered": server.metered,
-            "timeout_s": server.timeout_s,
+            "timeout_s": server.timeout_s, "keyless_headers": server.keyless_headers,
         }
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")

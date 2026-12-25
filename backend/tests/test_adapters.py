@@ -5,7 +5,6 @@ from omnisearch.mcp.config import McpConfig
 from omnisearch.providers.base import Credential
 from omnisearch.providers.brave.adapter import BraveAdapter
 from omnisearch.providers.registry import ConnectionState, ProviderRegistry
-from omnisearch.providers.tavily.adapter import TavilyAdapter
 from tests.conftest import FakeTransport, json_response, load_fixture, run
 
 KEY = Credential("secret-key-ABCDEFGH")
@@ -56,41 +55,8 @@ def test_brave_rejects_too_many_pages_and_results():
         run(adapter.search(SearchRequest(query="q", max_results=21), KEY))
 
 
-# ---------------- Tavily ----------------
-def test_tavily_request_and_parse_with_answer():
-    req = SearchRequest(query="who is messi", max_results=2, include_answer=True, include_domains=("wikipedia.org",), freshness="year", country="us")
-    resp, sent = _search(TavilyAdapter, TavilyAdapter.base_url, load_fixture("tavily_search.sample.json"), req)
-    body = sent.json_body
-    assert sent.headers["Authorization"] == "Bearer secret-key-ABCDEFGH"
-    assert body["include_answer"] is True and body["include_usage"] is True
-    assert body["include_domains"] == ["wikipedia.org"] and body["time_range"] == "year"
-    assert body["country"] == "united states" and body["topic"] == "general"
-
-    assert resp.response_type == ResponseType.GROUNDED_ANSWER
-    assert resp.answer.generated_by == "Tavily" and "Argentine" in resp.answer.text
-    assert resp.results[0].snippet == "Extracted passage about Messi."  # original text, not rewritten
-    assert resp.results[0].metadata["snippet_kind"] == "provider_extracted_content"
-    assert resp.usage.credits == 1.0 and resp.usage.provider_reported
-    assert resp.usage.billing_unit_hint == "tavily_search_basic"
-    assert resp.usage.input_tokens is None
-
-
-def test_tavily_news_topic_and_no_answer_is_raw():
-    payload = load_fixture("tavily_search.sample.json")
-    payload["answer"] = None
-    resp, sent = _search(TavilyAdapter, TavilyAdapter.base_url, payload, SearchRequest(query="x", category_hint="news", country="us"))
-    assert sent.json_body["topic"] == "news" and "country" not in sent.json_body
-    assert resp.response_type == ResponseType.RAW_SEARCH_RESULTS and resp.answer is None
-
-
-def test_tavily_unmapped_country_is_a_clear_error():
-    with pytest.raises(ProviderError) as e:
-        run(TavilyAdapter(FakeTransport()).search(SearchRequest(query="q", country="ZZ"), KEY))
-    assert e.value.kind == ErrorKind.BAD_REQUEST
-
-
 # ---------------- cross-cutting adapter behaviour ----------------
-@pytest.mark.parametrize("cls", [BraveAdapter, TavilyAdapter])
+@pytest.mark.parametrize("cls", [BraveAdapter])
 class TestErrorMapping:
     def _err(self, cls, status, payload=None, headers=None):
         t = FakeTransport({cls.base_url: json_response(payload or {"error": "boom"}, status, headers)})
@@ -162,7 +128,7 @@ def test_registry_has_all_eleven_in_brief_order():
 
 def test_unavailable_providers_never_report_available_and_never_search():
     reg = ProviderRegistry(FakeTransport(), McpConfig({}))  # no MCP servers pinned
-    for pid in ("google", "bing", "yahoo", "duckduckgo", "exa", "parallel", "firecrawl", "xai", "openai"):
+    for pid in ("google", "bing", "yahoo", "duckduckgo", "exa", "tavily", "parallel", "firecrawl", "xai", "openai"):
         assert not reg.is_executable(pid)
         view = reg.status(pid, ConnectionState(has_credential=True, last_test_ok=True))  # even a "passing" test cannot fake it
         assert view.status != ProviderStatus.AVAILABLE and view.detail

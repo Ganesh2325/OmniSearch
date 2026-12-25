@@ -17,7 +17,8 @@
       "registry_name": null,
       "verified_on": null,
       "source": "https://exa.ai/docs/get-started/exa-mcp",
-      "notes": "Keyless at a free rate limit. The x-api-key header name and tool name are from Exa docs snippets and are not yet confirmed against a live server."
+      "notes": "Keyless at a free rate limit. The x-api-key header name and tool name are from Exa docs snippets and are not yet confirmed against a live server.",
+      "timeout_s": 30
     },
     "parallel": {
       "url": "https://mcp.parallel.ai/mcp",
@@ -34,7 +35,8 @@
       "registry_name": null,
       "verified_on": null,
       "source": "https://docs.parallel.ai/integrations/mcp/installation",
-      "notes": "Keyless at lower rate limits; an API key is sent as a Bearer token (per Parallel docs). Tool name confirmed from docs snippets only."
+      "notes": "Keyless at lower rate limits; an API key is sent as a Bearer token (per Parallel docs). Tool name confirmed from docs snippets only.",
+      "timeout_s": 30
     },
     "firecrawl": {
       "url": "https://mcp.firecrawl.dev/v2/mcp",
@@ -52,7 +54,8 @@
       "registry_name": "io.github.firecrawl/firecrawl-mcp-server",
       "verified_on": null,
       "source": "https://docs.firecrawl.dev/mcp-server",
-      "notes": "Keyless access has shared limits. The registry name is from a registry search snippet; run `mcp verify` to confirm the URL is listed."
+      "notes": "Keyless access has shared limits. The registry name is from a registry search snippet; run `mcp verify` to confirm the URL is listed.",
+      "timeout_s": 30
     },
     "google": {
       "url": "https://mcp.jojapi.com/googlesearch-api",
@@ -100,7 +103,7 @@
     },
     "yahoo": {
       "url": "https://yahooslurp.seoapi.com/mcp",
-      "enabled": true,
+      "enabled": false,
       "keyless": true,
       "auth": {
         "header": "Authorization",
@@ -116,7 +119,29 @@
       "registry_name": null,
       "verified_on": null,
       "source": "URL supplied by the project owner",
-      "notes": "seoapi.com/yahooslurp describes a Yahoo crawler IP checker, not web search. Only a tool with 'search' in its name is ever called."
+      "notes": "Disabled: the live server lists only validate_ip (reported by the owner), so it cannot search."
+    },
+    "tavily": {
+      "url": "https://mcp.tavily.com/mcp",
+      "enabled": true,
+      "keyless": true,
+      "auth": {
+        "header": "Authorization",
+        "scheme": "Bearer"
+      },
+      "keyless_headers": {
+        "X-Tavily-Access-Mode": "keyless"
+      },
+      "search_tools": [
+        "tavily_search",
+        "tavily-search"
+      ],
+      "timeout_s": 30,
+      "fixed_args": {},
+      "registry_name": null,
+      "verified_on": null,
+      "source": "https://docs.tavily.com/documentation/keyless",
+      "notes": "Keyless mode per Tavily docs; tool name not yet seen on a live server."
     }
   }
 }

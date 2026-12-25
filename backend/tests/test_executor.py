@@ -12,7 +12,6 @@ from omnisearch.orchestration.retry import RetryPolicy, with_retries
 from omnisearch.providers.base import Credential
 from omnisearch.providers.brave.adapter import BraveAdapter
 from omnisearch.providers.registry import ProviderRegistry
-from omnisearch.providers.tavily.adapter import TavilyAdapter
 from tests.conftest import FakeTransport, json_response, load_fixture, run
 from tests.mcp_fakes import FakeMcpServer, text_result
 
@@ -27,11 +26,13 @@ async def _nosleep(_):
 
 def make(routes, mcp=None, **kw):
     t = FakeTransport(routes)
-    return SearchExecutor(ProviderRegistry(t, McpConfig(mcp or {})), config=kw.pop("config", NO_SLEEP_CFG), sleep=_nosleep, **kw), t
+    return SearchExecutor(ProviderRegistry(t, McpConfig({**SECOND_CFG, **(mcp or {})})), config=kw.pop("config", NO_SLEEP_CFG), sleep=_nosleep, **kw), t
 
 
 BRAVE_OK = json_response(load_fixture("brave_web.sample.json"))
-TAVILY_OK = json_response(load_fixture("tavily_search.sample.json"))
+SECOND = "https://mcp.second.test/mcp"  # Tavily, reached over MCP
+TAVILY_OK = FakeMcpServer(handlers={"web_search": lambda a: text_result("Title: A\nURL: https://a.example/1\n\nTitle: B\nURL: https://b.example/2\n")})
+SECOND_CFG = {"tavily": McpServerConfig(id="tavily", url=SECOND, keyless=True, search_tools=("web_search",))}
 
 
 def test_single_search_returns_real_adapter_response():
@@ -99,7 +100,7 @@ def test_adapter_bug_is_contained():
 
 # ---------------- comparison ----------------
 def test_partial_failure_does_not_block_successful_provider():
-    ex, _ = make({BraveAdapter.base_url: json_response({"error": "down"}, 401), TavilyAdapter.base_url: TAVILY_OK})
+    ex, _ = make({BraveAdapter.base_url: json_response({"error": "down"}, 401), SECOND: TAVILY_OK})
     out = run(ex.compare(["brave", "tavily"], REQ, CREDS))
     by = {r.provider: r for r in out}
     assert not by["brave"].ok and by["tavily"].ok and len(by["tavily"].results) == 2
@@ -111,7 +112,7 @@ def test_providers_run_concurrently_and_slow_one_does_not_block_fast_one():
         await asyncio.sleep(0.3)
         return BRAVE_OK
 
-    ex, _ = make({BraveAdapter.base_url: slow, TavilyAdapter.base_url: TAVILY_OK},
+    ex, _ = make({BraveAdapter.base_url: slow, SECOND: TAVILY_OK},
                  config=ExecutorConfig(timeout_per_provider=2.0, retry=RetryPolicy(max_attempts=1)))
 
     async def go():
@@ -185,7 +186,7 @@ def test_auth_failures_do_not_trip_the_breaker():
 
 def test_failed_provider_does_not_open_breaker_for_others():
     breaker = CircuitBreaker(failure_threshold=1)
-    ex, _ = make({BraveAdapter.base_url: json_response({}, 500), TavilyAdapter.base_url: TAVILY_OK}, breaker=breaker,
+    ex, _ = make({BraveAdapter.base_url: json_response({}, 500), SECOND: TAVILY_OK}, breaker=breaker,
                  config=ExecutorConfig(timeout_per_provider=2, retry=RetryPolicy(max_attempts=1)))
     run(ex.compare(["brave", "tavily"], REQ, CREDS))
     assert breaker.is_open("brave") and not breaker.is_open("tavily")

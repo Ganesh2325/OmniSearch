@@ -8,6 +8,8 @@ import asyncio
 import json
 import sys
 import threading
+import time
+from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from omnisearch.providers.base import HttpRequest
@@ -33,30 +35,44 @@ Notes on supervisors and workers.
 """
 
 
-GATEWAY_KEY = "jk_e2e_not_a_real_key"
-
-
-def _gateway(engine: str) -> FakeMcpServer:
-    """Behaves like an API-gateway MCP server: stateless, lists tools to anyone, needs the key to call."""
-    body = json.dumps({"results": [{"title": f"{engine} result one", "link": f"https://one.example/{engine}", "description": "First listing."}]})
-    return FakeMcpServer(tools=[search_tool("search", query_prop="q", limit_prop="num")], handlers={"search": lambda a: text_result(body)},
-                         stateless=True, key_for_calls=GATEWAY_KEY, server_name=f"fake-{engine}")
+def _listing(prefix: str, count: int) -> str:
+    """Mostly recent results, plus two old and one undated, to exercise paging and the recency choice."""
+    out = []
+    for i in range(count):
+        when = "2020-01-01" if i >= count - 2 else (date.today() - timedelta(days=i)).isoformat()
+        published = "" if i == 3 else f"Published: {when}\n"
+        out.append(f"Title: {prefix} story {i + 1}\nURL: https://news.example.com/{i + 1}\n{published}Text: Story number {i + 1}.\n")
+    return "\n".join(out)
 
 
 def make_servers() -> dict[str, FakeMcpServer]:
     def exa(args):
-        if "fail-exa" in str(args):
+        q = str(args)
+        if "fail-exa" in q:
             return text_result("Rate limit exceeded", is_error=True)
+        if "many" in q:
+            return text_result(_listing("Exa", 16))
         return text_result(EXA_TEXT)
 
-    ip_tool = {"name": "check_ip", "inputSchema": {"type": "object", "properties": {"ip": {"type": "string"}}, "required": ["ip"]}}
+    def tavily(args):
+        if "slow-tavily" in str(args):
+            time.sleep(4)
+        today = date.today().isoformat()
+        rows = [{"title": "Tavily only", "url": "https://tavily.example.net/x", "content": "Only here.", "published_date": today},
+                {"title": "Shared", "url": "https://news.example.com/1", "content": "Also found by Exa.", "published_date": today}]
+        return text_result(json.dumps({"results": rows}))
+
+    def parallel(args):
+        if "slow-parallel" in str(args):
+            time.sleep(4)
+        return text_result(PARALLEL_TEXT)
+
     return {
-        "/google": _gateway("google"),
-        "/duckduckgo": _gateway("duckduckgo"),
-        "/yahoo": FakeMcpServer(tools=[ip_tool], server_name="fake-slurp"),
         "/exa": FakeMcpServer(handlers={"web_search_exa": exa}, tools=[search_tool("web_search_exa")], server_name="fake-exa"),
-        "/parallel": FakeMcpServer(handlers={"web_search": lambda a: text_result(PARALLEL_TEXT)}, sse=True, server_name="fake-parallel"),
-        "/firecrawl": FakeMcpServer(tools=[search_tool("firecrawl_search")], handlers={"firecrawl_search": lambda a: text_result("No results found.")}, server_name="fake-firecrawl"),
+        "/parallel": FakeMcpServer(handlers={"web_search": parallel}, sse=True, server_name="fake-parallel"),
+        "/firecrawl": FakeMcpServer(tools=[search_tool("firecrawl_search")], handlers={"firecrawl_search": lambda a: text_result("No results found.")},
+                                    server_name="fake-firecrawl"),
+        "/tavily": FakeMcpServer(tools=[search_tool("tavily_search")], handlers={"tavily_search": tavily}, server_name="fake-tavily"),
     }
 
 
@@ -67,7 +83,23 @@ def make_http_server(servers: dict[str, FakeMcpServer], port: int = 0) -> Thread
         def log_message(self, *a):
             pass
 
+        def _json(self, payload):
+            raw = json.dumps(payload).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            self._json({"models": [{"name": "deepseek-r1:8b"}]})  # fake Ollama /api/tags
+
         def do_POST(self):
+            if self.path == "/api/chat":  # fake Ollama
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                grading = "grade" in body["messages"][0]["content"]
+                answer = {"grades": {str(i): 2 for i in range(1, 31)}} if grading else {"queries": ["agents release notes", "agents research"]}
+                return self._json({"message": {"content": "<think>x</think>" + json.dumps(answer)}})
             srv = servers.get(self.path)
             if srv is None:
                 self.send_response(404)

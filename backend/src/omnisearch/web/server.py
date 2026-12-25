@@ -13,17 +13,24 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import sys
+import threading
 import time
 import uuid
+from dataclasses import replace
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from omnisearch.analysis.compare import compare_responses
+from omnisearch.analysis.recency import WINDOW_DAYS, detect_window
+from omnisearch.analysis.recency import classify as classify_date
 from omnisearch.cli import DEFAULT_PRICING, load_credentials
 from omnisearch.domain.models import ErrorKind, ExecutionStatus, ProviderError, ProviderResponse, SearchRequest
+from omnisearch.llm.deepseek import DeepSeek
+from omnisearch.llm.expand import template_queries
 from omnisearch.mcp.adapter import McpSearchAdapter
 from omnisearch.mcp.config import McpConfig
 from omnisearch.orchestration.executor import ExecutorConfig, SearchExecutor
@@ -38,15 +45,44 @@ from omnisearch.telemetry import CostInfo, Telemetry
 from omnisearch.web.serialize import comparison_view, response_view
 
 STATIC = Path(__file__).parent / "static"
-MAX_BODY = 32 * 1024
+MAX_BODY = 64 * 1024
 MAX_QUERY = 500
-FRESHNESS = {"day", "week", "month", "year"}
+MAX_EXTRA_QUERIES = 3
+MAX_JUDGE_ITEMS = 30
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
 
 
 class BadRequest(Exception):
     pass
+
+
+class LoopRunner:
+    """One event loop for the whole console. MCP sessions and their locks belong to a single loop, so requests
+    arriving on different HTTP threads (parallel chats) must all run here."""
+
+    def __init__(self) -> None:
+        self.loop = asyncio.new_event_loop()
+        self._thread = threading.Thread(target=self.loop.run_forever, name="omnisearch-loop", daemon=True)
+        self._thread.start()
+
+    def run(self, coro):
+        return asyncio.run_coroutine_threadsafe(coro, self.loop).result()
+
+    def close(self) -> None:
+        if self.loop.is_running():
+            self.loop.call_soon_threadsafe(self.loop.stop)
+            self._thread.join(timeout=5)
+
+
+# Engines that cannot be used right now are shown as "coming soon" with a short reason.
+COMING_SOON_WHY = {
+    "google": "No free MCP connector yet: the pinned server needs a paid JoJ API key.",
+    "duckduckgo": "No free MCP connector yet: the pinned server needs a paid JoJ API key.",
+    "yahoo": "No Yahoo web-search MCP server yet. The server supplied only checks IP addresses.",
+    "brave": "No free MCP connector yet: Brave needs an API key.",
+    "bing": "Microsoft retired the Bing Search APIs.",
+}
 
 
 class ConsoleApp:
@@ -58,29 +94,42 @@ class ConsoleApp:
         transport: Transport | None = None,
         telemetry: Telemetry | None = None,
         executor_config: ExecutorConfig | None = None,
+        llm: DeepSeek | None = None,
     ) -> None:
-        self.registry = ProviderRegistry(transport or UrllibTransport(), mcp_config)
+        transport = transport or UrllibTransport()
+        self.registry = ProviderRegistry(transport, mcp_config)
         self.credentials = load_credentials(self.registry, env)
         self.executor = SearchExecutor(self.registry, config=executor_config)
         self.book = PriceBook.from_file(pricing_file)
         self.telemetry = telemetry or Telemetry()
-        self.quota = QuotaManager(QuotaPolicy(max_requests_per_minute=60, max_requests_per_day=2000))
+        self.llm = llm or DeepSeek(transport)
+        self.quota = QuotaManager(QuotaPolicy(max_requests_per_minute=120, max_requests_per_day=3000))
+        self._quota_lock = threading.Lock()
+        self.runner = LoopRunner()
         self.tests: dict[str, tuple[bool, ErrorKind | None]] = {}
 
     # ---- helpers -------------------------------------------------------
-    def _request(self, body: dict) -> SearchRequest:
-        query = body.get("query")
-        if not isinstance(query, str) or not query.strip():
-            raise BadRequest("Enter a search query")
-        if len(query) > MAX_QUERY:
+    def _usable(self, adapter) -> bool:
+        return adapter.executable and (adapter.info.credential_optional or adapter.id in self.credentials)
+
+    def _query(self, value, what: str = "Enter a search query") -> str:
+        if not isinstance(value, str) or not value.strip():
+            raise BadRequest(what)
+        if len(value) > MAX_QUERY:
             raise BadRequest(f"Query is too long (max {MAX_QUERY} characters)")
+        return value.strip()
+
+    def _request(self, body: dict) -> tuple[SearchRequest, str | None, bool]:
+        """Returns (request, time window or None, whether the window was detected from the wording)."""
+        query = self._query(body.get("query"))
         n = body.get("max_results", 10)
         if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= 20:
             raise BadRequest("max_results must be an integer from 1 to 20")
-        fresh = body.get("freshness") or None
-        if fresh is not None and fresh not in FRESHNESS:
-            raise BadRequest("freshness must be day, week, month or year")
-        return SearchRequest(query=query.strip(), max_results=n, freshness=fresh, include_answer=bool(body.get("include_answer", False)))
+        choice = body.get("freshness") or "auto"
+        if choice not in ("auto", "any", *WINDOW_DAYS):
+            raise BadRequest("freshness must be auto, any, day, week, month or year")
+        window = detect_window(query) if choice == "auto" else None if choice == "any" else choice
+        return SearchRequest(query=query, max_results=n, freshness=window), window, choice == "auto" and window is not None
 
     def _provider_id(self, value) -> str:
         if not isinstance(value, str) or value not in self.registry.ids():
@@ -89,15 +138,14 @@ class ConsoleApp:
 
     def _reserve(self, count: int) -> None:
         try:
-            self.quota.check_compare_size(count)
-            self.quota.check_and_reserve("local", count)
+            with self._quota_lock:
+                self.quota.check_and_reserve("local", count)
         except QuotaExceeded as exc:
             raise BadRequest(exc.message) from exc
 
     def _observe(self, resp: ProviderResponse, mode: str, compare_id: str | None = None) -> None:
         """Record the execution and update the provider's verified state from what really happened."""
-        view = response_view(resp, self.book)
-        c = view["cost"]
+        c = response_view(resp, self.book)["cost"]
         self.telemetry.record(resp, CostInfo(c["amount_usd"], c["basis"]), mode, compare_id)
         if resp.status == ExecutionStatus.SUCCESS:
             self.tests[resp.provider] = (True, None)
@@ -108,52 +156,116 @@ class ConsoleApp:
     def providers(self) -> dict:
         out = []
         for a in self.registry.all():
+            usable = self._usable(a)
             tested = self.tests.get(a.id)
-            state = ConnectionState(a.id in self.credentials, tested[0] if tested else None, tested[1] if tested else None)
-            view = self.registry.status(a.id, state)
-            transport = "mcp" if isinstance(a, McpSearchAdapter) and a.executable else "api" if a.executable else None
+            if usable:
+                state = ConnectionState(a.id in self.credentials, tested[0] if tested else None, tested[1] if tested else None)
+                view = self.registry.status(a.id, state)
+                status, detail = view.status.value, view.detail
+            else:
+                status, detail = "coming_soon", COMING_SOON_WHY.get(a.id, "Not built yet.")
+            mcp = isinstance(a, McpSearchAdapter) and a.executable
             out.append({
                 "id": a.id, "name": a.info.name, "category": a.info.category.value, "description": a.info.description,
-                "capabilities": sorted(c.value for c in a.info.capabilities), "supported_filters": sorted(a.info.supported_filters),
-                "status": view.status.value, "status_detail": view.detail, "executable": a.executable,
-                "has_key": a.id in self.credentials, "keyless": a.info.credential_optional, "transport": transport,
-                "mcp_host": urlsplit(a.server.url).hostname if isinstance(a, McpSearchAdapter) and a.server.url else None,
-                "third_party": a.info.third_party, "key_variable": a.info.key_env or f"OMNISEARCH_KEY_{a.id.upper()}",
-                "docs_url": a.info.docs_url, "max_results_limit": a.info.max_results_limit, "rate_limit_note": a.info.rate_limit_note,
-                "supports_answer": "grounded_ai_answer" in {c.value for c in a.info.capabilities},
+                "capabilities": sorted(c.value for c in a.info.capabilities) if usable else [],
+                "status": status, "status_detail": detail, "executable": usable,
+                "has_key": a.id in self.credentials, "keyless": a.info.credential_optional,
+                "transport": ("mcp" if mcp else "api") if usable else None,
+                "mcp_host": urlsplit(a.server.url or "").hostname if usable and isinstance(a, McpSearchAdapter) else None,
+                "third_party": a.info.third_party and usable, "docs_url": a.info.docs_url,
             })
         return {"providers": out}
 
     def search(self, body: dict) -> dict:
         pid = self._provider_id(body.get("provider"))
-        req = self._request(body)
-        self._reserve(1)
-        resp = asyncio.run(self.executor.execute(pid, req, self.credentials.get(pid)))
-        self._observe(resp, "single")
-        return response_view(resp, self.book)
+        req, window, detected = self._request(body)
+        extra = body.get("queries") or []
+        if not isinstance(extra, list) or len(extra) > MAX_EXTRA_QUERIES:
+            raise BadRequest(f"queries must be a list of at most {MAX_EXTRA_QUERIES} related queries")
+        extra = [self._query(q, "Related queries must be non-empty text") for q in extra]
+        compare_id = body.get("compare_id")
+        if compare_id is not None and not (isinstance(compare_id, str) and re.fullmatch(r"[0-9a-f]{8,32}", compare_id)):
+            raise BadRequest("Invalid compare_id")
+        requests = [req, *(replace(req, query=q) for q in extra)]
+        self._reserve(len(requests))
+
+        async def run_all():
+            return await asyncio.gather(*(self.executor.execute(pid, r, self.credentials.get(pid)) for r in requests))
+
+        started = time.perf_counter()
+        responses = self.runner.run(run_all())
+        elapsed = int((time.perf_counter() - started) * 1000)
+        for i, r in enumerate(responses):
+            # Only the user's own query counts toward a comparison; related queries are extra measurements.
+            self._observe(r, "compare" if compare_id else "single", compare_id if i == 0 else None)
+        return self._merge(responses, requests, window, detected, elapsed)
+
+    def _merge(self, responses, requests, window, detected, elapsed) -> dict:
+        views = [response_view(r, self.book) for r in responses]
+        ok = [i for i, r in enumerate(responses) if r.ok]
+        out = dict(views[ok[0] if ok else 0])
+        out["query"] = requests[0].query
+        merged: list[dict] = []
+        seen: set[str] = set()
+        for i in ok:
+            for item in views[i]["results"]:
+                if item["canonical_url"] in seen:
+                    continue
+                seen.add(item["canonical_url"])
+                merged.append({**item, "provider_rank": item["rank"], "rank": len(merged) + 1, "from_query": requests[i].query,
+                               "recency": classify_date(item["published_at"], window) if window else None})
+        out["results"] = merged
+        costs = [v["cost"] for v in views]
+        unknown = any(c["amount_usd"] is None for c in costs)
+        out["cost"] = {**out["cost"], "amount_usd": None if unknown else sum(c["amount_usd"] for c in costs)}
+        out["metrics"] = {**out["metrics"], "result_count": len(merged), "total_ms": elapsed, "calls": len(responses)}
+        out["failed_queries"] = [{"query": requests[i].query, "message": r.error_message} for i, r in enumerate(responses) if not r.ok] if ok else []
+        out["window"] = window
+        out["window_detected"] = detected
+        return out
 
     def compare(self, body: dict) -> dict:
         ids = body.get("providers")
         if not isinstance(ids, list) or len({*ids}) < 2:
             raise BadRequest("Select at least two providers to compare")
         ids = [self._provider_id(i) for i in dict.fromkeys(ids)]
-        req = self._request(body)
+        req, _, _ = self._request(body)
         self._reserve(len(ids))
-        responses = asyncio.run(self.executor.compare(ids, req, self.credentials))
+        responses = self.runner.run(self.executor.compare(ids, req, self.credentials))
         cid = uuid.uuid4().hex
         for r in responses:
             self._observe(r, "compare", cid)
         return {"responses": [response_view(r, self.book) for r in responses], "comparison": comparison_view(compare_responses(responses))}
 
+    def llm_status(self) -> dict:
+        return self.runner.run(self.llm.status())
+
+    def expand(self, body: dict) -> dict:
+        query = self._query(body.get("query"))
+
+        async def go():
+            if (await self.llm.status())["available"]:
+                try:
+                    return {"queries": await self.llm.expand(query), "source": "DeepSeek (local)"}
+                except ProviderError:
+                    pass
+            return {"queries": template_queries(query), "source": "templates (DeepSeek not available)"}
+
+        return self.runner.run(go())
+
+    def judge(self, body: dict) -> dict:
+        query = self._query(body.get("query"))
+        items = body.get("items")
+        if not isinstance(items, list) or not 1 <= len(items) <= MAX_JUDGE_ITEMS or not all(isinstance(i, dict) for i in items):
+            raise BadRequest(f"items must be 1 to {MAX_JUDGE_ITEMS} results")
+        clean = [{"title": str(i.get("title", "")), "snippet": str(i.get("snippet") or "")} for i in items]
+        grades = self.runner.run(self.llm.judge(query, clean))
+        return {"grades": grades, "note": "AI-judged by a local DeepSeek model. An opinion, not ground truth."}
+
     def recommend(self, body: dict) -> dict:
-        query = body.get("query")
-        if not isinstance(query, str) or not query.strip() or len(query) > MAX_QUERY:
-            raise BadRequest("Enter a problem statement")
-        intent = asyncio.run(classify(query))
-        profiles = [
-            ProviderProfile(a.id, a.info.name, a.info.capabilities, a.executable, a.id in self.credentials or a.info.credential_optional)
-            for a in self.registry.all()
-        ]
+        query = self._query(body.get("query"), "Enter a problem statement")
+        intent = self.runner.run(classify(query))
+        profiles = [ProviderProfile(a.id, a.info.name, a.info.capabilities, self._usable(a), self._usable(a)) for a in self.registry.all()]
         rec = recommend(intent, profiles)
 
         def fmt(items):
@@ -167,12 +279,9 @@ class ConsoleApp:
     def test_connection(self, body: dict) -> dict:
         pid = self._provider_id(body.get("provider"))
         adapter = self.registry.get(pid)
-        if not adapter.executable:
-            return {"ok": False, "message": adapter.info.status_reason or "Not available"}
-        cred = self.credentials.get(pid)
-        if cred is None and not adapter.info.credential_optional:
-            return {"ok": False, "message": f"No key set. Export {adapter.info.key_env or 'OMNISEARCH_KEY_' + pid.upper()} and restart."}
-        ok, message, kind = asyncio.run(adapter.check_connection(cred))  # type: ignore[arg-type]
+        if not self._usable(adapter):
+            return {"ok": False, "message": "Coming soon. " + COMING_SOON_WHY.get(pid, "Not built yet.")}
+        ok, message, kind = self.runner.run(adapter.check_connection(self.credentials.get(pid)))  # type: ignore[arg-type]
         if ok and adapter.info.verify_by_search:
             return {"ok": ok, "message": message}  # reachability alone must not mark it Available
         self.tests[pid] = (ok, kind)
@@ -189,7 +298,8 @@ class ConsoleApp:
             p["name"] = names.get(p["provider"], p["provider"])
         data["quality_scores"] = None
         data["quality_note"] = (
-            "Relevance, accuracy and ranking scores need human-reviewed benchmark judgments. None have been run, so none are shown."
+            "Relevance, accuracy and ranking scores need human-reviewed benchmark judgments. None have been run, so none are shown. "
+            "In Compare mode you can rate results yourself."
         )
         return data
 
@@ -251,7 +361,7 @@ def make_handler(app: ConsoleApp):
             parts = urlsplit(self.path)
             if parts.path in ("/", "/index.html"):
                 return self._static("index.html")
-            if parts.path in ("/app.js", "/app.css"):
+            if parts.path in ("/app.js", "/chat.js", "/app.css"):
                 return self._static(parts.path[1:])
             if parts.path.startswith("/logos/") and parts.path.endswith(".svg"):
                 name = parts.path[len("/logos/"):]
@@ -260,6 +370,8 @@ def make_handler(app: ConsoleApp):
                 return self._json(404, {"error": "Not found"})
             if parts.path == "/api/providers":
                 return self._json(200, app.providers())
+            if parts.path == "/api/llm":
+                return self._json(200, app.llm_status())
             if parts.path == "/api/analytics":
                 from urllib.parse import parse_qsl
                 return self._json(200, app.analytics(dict(parse_qsl(parts.query))))
@@ -271,7 +383,8 @@ def make_handler(app: ConsoleApp):
         def do_POST(self):
             if not self._host_ok():
                 return
-            routes = {"/api/search": app.search, "/api/compare": app.compare, "/api/recommend": app.recommend, "/api/providers/test": app.test_connection, "/api/analytics/clear": app.clear_analytics}
+            routes = {"/api/search": app.search, "/api/compare": app.compare, "/api/recommend": app.recommend, "/api/providers/test": app.test_connection, "/api/analytics/clear": app.clear_analytics,
+                      "/api/expand": app.expand, "/api/judge": app.judge}
             fn = routes.get(urlsplit(self.path).path)
             if fn is None:
                 return self._json(404, {"error": "Not found"})

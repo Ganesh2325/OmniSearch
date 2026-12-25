@@ -2,6 +2,7 @@
 gateway's documented behaviour (stateless, tools listed without a key, calls need one). Tool names are hypothetical."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -31,8 +32,15 @@ def gateway(tools=None, handler=None, **kw):
     return FakeMcpServer(tools=tools, handlers=handlers, stateless=True, key_for_calls=KEY.reveal(), **kw)
 
 
+def shipped_with_yahoo_enabled():
+    """Yahoo ships disabled; these tests check what happens if someone turns the supplied server back on."""
+    cfg = McpConfig.load(SHIPPED)
+    cfg._servers["yahoo"] = replace(cfg.get("yahoo"), enabled=True)
+    return cfg
+
+
 def setup(routes):
-    reg = ProviderRegistry(FakeTransport(routes), McpConfig.load(SHIPPED))
+    reg = ProviderRegistry(FakeTransport(routes), shipped_with_yahoo_enabled())
     ex = SearchExecutor(reg, config=ExecutorConfig(timeout_per_provider=2, retry=RetryPolicy(max_attempts=3, base_delay=0, max_delay=0)))
     return reg, ex
 

@@ -6,14 +6,14 @@ import pytest
 
 from omnisearch.benchmarks import metrics as m
 from omnisearch.benchmarks.runner import BenchmarkDataset, BenchmarkQuery, run_benchmark
-from omnisearch.mcp.config import McpConfig
+from omnisearch.mcp.config import McpConfig, McpServerConfig
 from omnisearch.orchestration.executor import ExecutorConfig, SearchExecutor
 from omnisearch.orchestration.retry import RetryPolicy
 from omnisearch.providers.base import Credential
 from omnisearch.providers.brave.adapter import BraveAdapter
 from omnisearch.providers.registry import ProviderRegistry
-from omnisearch.providers.tavily.adapter import TavilyAdapter
 from tests.conftest import FakeTransport, json_response
+from tests.mcp_fakes import FakeMcpServer, text_result
 
 J = {"a": 3, "b": 2, "c": 1, "d": 0, "e": 2}
 
@@ -70,8 +70,7 @@ def _brave_payload(urls):
     return json_response({"web": {"results": [{"title": u, "url": u, "description": "d"} for u in urls]}})
 
 
-def _tavily_payload(urls):
-    return json_response({"results": [{"title": u, "url": u, "content": "c"} for u in urls]})
+SECOND = "https://mcp.second.test/mcp"
 
 
 def _dataset():
@@ -86,26 +85,25 @@ def _dataset():
 
 
 def test_runner_uses_identical_queries_and_excludes_queries_a_provider_failed():
-    def by_query(ok_urls, fail_on):
-        async def handler(req):
-            q = (req.params or {}).get("q") or req.json_body["query"]
-            if q == fail_on:
-                return json_response({"error": "boom"}, 400)
-            return ok_urls(q)
-        return handler
-
     urls_for = {"first": ["https://a.com/1", "https://x.com/9"], "second": ["https://c.com/1"], "third": ["https://d.com/1"]}
-    t = FakeTransport({
-        BraveAdapter.base_url: by_query(lambda q: _brave_payload(urls_for[q]), fail_on="never"),
-        TavilyAdapter.base_url: by_query(lambda q: _tavily_payload(urls_for[q]), fail_on="second"),  # exa fails q2
-    })
-    ex = SearchExecutor(ProviderRegistry(t, McpConfig({})), config=ExecutorConfig(timeout_per_provider=2, retry=RetryPolicy(max_attempts=1)))
+
+    async def brave(req):
+        return _brave_payload(urls_for[req.params["q"]])
+
+    def tavily(args):
+        if args["query"] == "second":  # this provider fails one query
+            return text_result("boom", is_error=True)
+        return text_result("\n\n".join(f"Title: {u}\nURL: {u}" for u in urls_for[args["query"]]))
+
+    server = FakeMcpServer(handlers={"web_search": tavily})
+    t = FakeTransport({BraveAdapter.base_url: brave, SECOND: server})
+    ex = SearchExecutor(ProviderRegistry(t, McpConfig({"tavily": McpServerConfig(id="tavily", url=SECOND, keyless=True, search_tools=("web_search",))})), config=ExecutorConfig(timeout_per_provider=2, retry=RetryPolicy(max_attempts=1)))
     creds = {"brave": Credential("brave-key-12345678"), "tavily": Credential("exa-key-12345678")}
     result = asyncio.run(run_benchmark(_dataset(), ["brave", "tavily"], ex, creds))
 
     # every provider was sent every query with the same settings
-    sent = {(r.url.split("/")[2], (r.params or {}).get("q") or r.json_body["query"]) for r in t.requests}
-    assert sent == {(h, q) for h in ("api.search.brave.com", "api.tavily.com") for q in ("first", "second", "third")}
+    assert [r.params["q"] for r in t.requests if r.url == BraveAdapter.base_url] == ["first", "second", "third"]
+    assert [args["query"] for _, args in server.calls] == ["first", "second", "third"]
     assert result.comparable_query_ids == ["q1", "q3"] and result.excluded_query_ids == ["q2"]
 
     general = {s.provider: s for s in result.summaries if s.category == "general"}

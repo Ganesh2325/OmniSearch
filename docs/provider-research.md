@@ -85,3 +85,17 @@ This section replaces the "none pinned" rows above. The pages themselves returne
 The JoJ listings are marketplace APIs by third-party providers. How they obtain results, and whether Google or DuckDuckGo permit it, is not established. That risk is the operator's.
 
 Check live: `mcp tools google`, `mcp tools duckduckgo`, `mcp tools yahoo`, then one search each.
+
+## Update: keyless engines only (owner's choice: MCP connectors, no API keys)
+
+| Engine | Server | Keyless basis |
+|---|---|---|
+| Tavily (moved from REST to MCP) | `https://mcp.tavily.com/mcp` with header `X-Tavily-Access-Mode: keyless` | [docs.tavily.com keyless](https://docs.tavily.com/documentation/keyless). Tool name `tavily_search` not yet seen live. |
+| Exa | `https://mcp.exa.ai/mcp` | Free rate limit. Exa's EU region requires authentication. |
+| Parallel | `https://mcp.parallel.ai/mcp` | Free at lower limits. |
+| Firecrawl | `https://mcp.firecrawl.dev/v2/mcp` | Keyless shared limits. |
+
+- Google and DuckDuckGo pins (JoJ API) need a paid key, so they show "Coming soon". Setting `OMNISEARCH_KEY_JOJAPI` still enables them.
+- Yahoo is disabled: the owner saw the supplied server list only `validate_ip`.
+- Date filters are passed to a server only when its tool declares one (`tbs`, `time_range`, `freshness`, `startPublishedDate`, ...). Every result is also checked locally against its reported date.
+- DeepSeek runs through Ollama's `/api/tags` and `/api/chat`. Tested against a fake, never against a real Ollama.

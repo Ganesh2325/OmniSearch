@@ -13,19 +13,17 @@ export PYTHONPATH=src:.
 
 cat > "$WORK/mcp.json" <<EOF
 {"servers": {
-  "google":     {"url": "http://127.0.0.1:$MCP_PORT/google",     "key_env": "OMNISEARCH_KEY_JOJAPI", "auto_select": "single_query_tool", "json_only": true, "verify_by_search": true, "third_party": true, "metered": true},
-  "duckduckgo": {"url": "http://127.0.0.1:$MCP_PORT/duckduckgo", "key_env": "OMNISEARCH_KEY_JOJAPI", "auto_select": "single_query_tool", "json_only": true, "verify_by_search": true, "third_party": true, "metered": true},
-  "yahoo":      {"url": "http://127.0.0.1:$MCP_PORT/yahoo",      "keyless": true, "auto_select": "search_named_only", "json_only": true, "verify_by_search": true, "third_party": true},
-  "exa":       {"url": "http://127.0.0.1:$MCP_PORT/exa",       "keyless": true, "search_tools": ["web_search_exa"]},
-  "parallel":  {"url": "http://127.0.0.1:$MCP_PORT/parallel",  "keyless": true, "search_tools": ["web_search"]},
-  "firecrawl": {"url": "http://127.0.0.1:$MCP_PORT/firecrawl", "keyless": true, "search_tools": ["firecrawl_search"]}
+  "exa": {"url": "http://127.0.0.1:$MCP_PORT/exa", "keyless": true, "search_tools": ["web_search_exa"]},
+  "parallel": {"url": "http://127.0.0.1:$MCP_PORT/parallel", "keyless": true, "search_tools": ["web_search"]},
+  "firecrawl": {"url": "http://127.0.0.1:$MCP_PORT/firecrawl", "keyless": true, "search_tools": ["firecrawl_search"]},
+  "tavily": {"url": "http://127.0.0.1:$MCP_PORT/tavily", "keyless": true, "search_tools": ["tavily_search"]}
 }}
 EOF
 
 python3 -m tests.e2e.fake_mcp_http "$MCP_PORT" > "$WORK/mcp.log" 2>&1 &
 MCP_PID=$!
-env -u OMNISEARCH_KEY_GOOGLE -u OMNISEARCH_KEY_DUCKDUCKGO -u OMNISEARCH_KEY_YAHOO -u OMNISEARCH_KEY_BRAVE -u OMNISEARCH_KEY_TAVILY -u OMNISEARCH_KEY_EXA -u OMNISEARCH_KEY_PARALLEL -u OMNISEARCH_KEY_FIRECRAWL \
-  OMNISEARCH_KEY_JOJAPI=jk_e2e_not_a_real_key OMNISEARCH_MCP_CONFIG="$WORK/mcp.json" OMNISEARCH_ALLOW_LOOPBACK_MCP=1 OMNISEARCH_DB="$WORK/telemetry.sqlite3" \
+env -u OMNISEARCH_KEY_BRAVE -u OMNISEARCH_KEY_JOJAPI -u OMNISEARCH_KEY_TAVILY -u OMNISEARCH_KEY_EXA -u OMNISEARCH_KEY_PARALLEL -u OMNISEARCH_KEY_FIRECRAWL \
+  OMNISEARCH_MCP_CONFIG="$WORK/mcp.json" OMNISEARCH_ALLOW_LOOPBACK_MCP=1 OMNISEARCH_DB="$WORK/telemetry.sqlite3" OMNISEARCH_OLLAMA_URL="http://127.0.0.1:$MCP_PORT" \
   python3 -m omnisearch.web --port "$PORT" > "$WORK/console.log" 2>&1 &
 SRV=$!
 trap 'kill $SRV $MCP_PID 2>/dev/null; rm -rf "$WORK"' EXIT

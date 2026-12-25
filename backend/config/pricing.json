@@ -72,6 +72,18 @@
       "last_verified": "2026-12-24",
       "pricing_type": "official",
       "notes": "Keyless MCP use has shared limits and no charge. Calls made with your own key are billed by the provider on your account and the MCP reply reports no cost, so they are shown as unpriced."
+    },
+    {
+      "provider": "tavily",
+      "product": "tavily_mcp_free",
+      "billing_unit": "request",
+      "unit_price": "0",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://docs.tavily.com/documentation/keyless",
+      "last_verified": "2026-12-24",
+      "pricing_type": "official",
+      "notes": "Keyless mode is free within a fair-use rate limit."
     }
   ],
   "fx": {

@@ -43,7 +43,6 @@ const METRICS = {
 const state = {
   providers: [],
   selected: null,
-  controller: null,
   threads: [],
   activeThreadId: null,
   activeView: "search",
@@ -182,89 +181,6 @@ function closeMobileSidebar() {
   $("sidebar-backdrop").hidden = true;
 }
 
-// ---------- Thread / History persistence ----------
-function loadThreads() {
-  try {
-    const raw = localStorage.getItem(STORAGE_THREADS);
-    state.threads = raw ? JSON.parse(raw) : [];
-  } catch {
-    state.threads = [];
-  }
-  renderHistory();
-}
-
-function saveThreads() {
-  try {
-    localStorage.setItem(STORAGE_THREADS, JSON.stringify(state.threads.slice(0, 20)));
-  } catch {
-    // ignore storage quota errors
-  }
-  renderHistory();
-}
-
-function renderHistory() {
-  const list = $("history-list");
-  list.replaceChildren();
-  if (!state.threads.length) {
-    list.append(h("li", { class: "history-empty" }, "Your searches will appear here."));
-    return;
-  }
-  for (const t of state.threads) {
-    const btn = h(
-      "button",
-      { type: "button", class: "history-item" + (t.id === state.activeThreadId ? " active" : ""), title: t.title },
-      t.title
-    );
-    btn.addEventListener("click", () => {
-      openThread(t.id);
-      switchView("search");
-    });
-    list.append(h("li", {}, btn));
-  }
-}
-
-function startNewThread() {
-  state.activeThreadId = null;
-  $("output").replaceChildren();
-  $("welcome-hero").hidden = false;
-  $("thread-title").textContent = "Unified Search";
-  renderHistory();
-  switchView("search");
-  $("query").focus();
-}
-
-function openThread(id) {
-  const t = state.threads.find((x) => x.id === id);
-  if (!t) return;
-  state.activeThreadId = t.id;
-  $("welcome-hero").hidden = true;
-  $("thread-title").textContent = t.title;
-  const out = $("output");
-  out.replaceChildren();
-  for (const turn of t.turns) {
-    out.append(buildTurnNode(turn));
-  }
-  renderHistory();
-  scrollChatToBottom();
-}
-
-function recordTurn(turn) {
-  let t = state.threads.find((x) => x.id === state.activeThreadId);
-  if (!t) {
-    t = { id: String(Date.now()), title: turn.query.slice(0, 48), turns: [] };
-    state.threads.unshift(t);
-    state.activeThreadId = t.id;
-  }
-  t.turns.push(turn);
-  $("thread-title").textContent = t.title;
-  saveThreads();
-}
-
-function scrollChatToBottom() {
-  const scroller = $("chat-view");
-  if (scroller) scroller.scrollTop = scroller.scrollHeight;
-}
-
 // ---------- Single Search Engine Dropdown ----------
 function renderSelector() {
   const list = $("provider-list");
@@ -282,11 +198,12 @@ function renderSelector() {
       logo(p),
       h("div", { class: "opt-main" }, h("strong", {}, p.name), h("span", { class: "badge" }, p.category.replaceAll("_", " ")), statusBadge(p)),
       h("div", { class: "opt-desc" }, p.executable ? p.description : p.status_detail),
-      h("div", { class: "caps" }, capBadges(p))
+      p.executable ? h("div", { class: "caps" }, capBadges(p)) : null
     );
     const choose = () => {
       if (!p.executable) return;
       state.selected = p.id;
+      showNotice("");
       closeList();
       renderSelection();
     };
@@ -344,82 +261,6 @@ function renderSelection() {
     selLogo.replaceChildren(document.createTextNode("?"));
   }
   document.querySelectorAll("#provider-list li").forEach((li) => li.setAttribute("aria-selected", String(li.dataset.id === state.selected)));
-}
-
-// ---------- Rendering Search Results ----------
-function resultCard(r) {
-  const href = safeHref(r.url);
-  const title = href ? h("a", { href, target: "_blank", rel: "noopener noreferrer" }, r.title) : h("span", {}, r.title);
-  return h(
-    "article",
-    { class: "result" },
-    h(
-      "div",
-      { class: "dom" },
-      h("span", { class: "rank" }, "#" + r.rank),
-      h("span", {}, r.source_domain || r.display_url || ""),
-      r.published_at ? h("span", {}, "· " + r.published_at) : null
-    ),
-    h("h3", {}, title),
-    r.snippet ? h("p", {}, r.snippet) : null,
-    ...r.highlights.slice(0, 2).map((x) => h("div", { class: "hl" }, x)),
-    h("div", { class: "dom" }, r.display_url || r.url)
-  );
-}
-
-function costText(c) {
-  if (c.basis === "not_billed") return "not billed";
-  if (c.amount_usd == null) return "cost unpriced";
-  if (c.amount_usd === 0) return "free tier";
-  const kind = c.basis === "provider_reported" ? "provider-reported" : "list-price estimate";
-  return "$" + c.amount_usd.toFixed(c.amount_usd < 0.01 ? 4 : 3) + " (" + kind + ")";
-}
-
-function providerBlock(resp, onRetry) {
-  const p = byId(resp.provider);
-  const wrap = h("div", {});
-  const meta = h(
-    "div",
-    { class: "meta" },
-    h("strong", {}, logo(p || { id: resp.provider }), p ? p.name : resp.provider),
-    h("span", { class: "meta-pill" }, resp.status),
-    h("span", { class: "meta-pill" }, resp.metrics.latency_ms + " ms"),
-    h("span", { class: "meta-pill" }, resp.results.length + " results"),
-    h("span", { class: "meta-pill" }, costText(resp.cost)),
-    resp.provider_data && resp.provider_data.mcp_tool ? h("span", { class: "meta-pill" }, "via MCP · " + resp.provider_data.mcp_tool) : null,
-    resp.provider_data && resp.provider_data.third_party ? h("span", { class: "meta-pill third-party" }, "third party · " + resp.provider_data.mcp_host) : null
-  );
-  wrap.append(meta);
-  if (resp.status !== "success") {
-    wrap.append(h("div", { class: "error", role: "alert" }, (STATUS_LABEL[resp.error_kind] || resp.error_kind || "Error") + ": " + resp.error_message));
-    if (onRetry && ["error", "timeout", "rate_limited"].includes(resp.status)) {
-      const retry = h("button", { type: "button", class: "retry-btn" }, "Retry");
-      retry.addEventListener("click", onRetry);
-      wrap.append(retry);
-    }
-    if (resp.provider_data && resp.provider_data.raw_output) {
-      wrap.append(h("details", { class: "raw" }, h("summary", {}, "Show the server's raw output"), h("pre", {}, resp.provider_data.raw_output)));
-    }
-    return wrap;
-  }
-  if (!resp.results.length) wrap.append(h("div", { class: "empty" }, "No results returned."));
-  resp.results.forEach((r) => wrap.append(resultCard(r)));
-  return wrap;
-}
-
-function buildTurnNode(turn) {
-  const userBubble = h(
-    "div",
-    { class: "user-msg" },
-    h("div", { class: "user-msg-text" }, turn.query),
-    h("div", { class: "user-msg-meta" }, h("span", { class: "user-msg-tag" }, turn.metaLabel || turn.data.provider))
-  );
-  return h("div", { class: "chat-turn" }, userBubble, h("div", { class: "assistant-msg" }, providerBlock(turn.data, () => {
-    state.selected = turn.data.provider;
-    renderSelection();
-    $("query").value = turn.query;
-    $("composer").requestSubmit();
-  })));
 }
 
 // ---------- Analytics: measured from real searches ----------
@@ -490,10 +331,9 @@ function renderCards() {
       h("p", {}, p.category.replaceAll("_", " ")),
       h("p", {}, p.executable ? p.description : p.status_detail),
       p.executable && p.status_detail ? h("p", { class: "status-detail" }, p.status_detail) : null,
-      p.transport === "mcp" ? h("p", { class: "status-detail" }, "Connects through MCP at " + p.mcp_host + (p.has_key ? " (using your key)" : p.keyless ? " (no key needed)" : " (set " + p.key_variable + ")")) : null,
+      p.transport === "mcp" ? h("p", { class: "status-detail" }, "Connects through MCP at " + p.mcp_host + (p.has_key ? " (using your key)" : " (no key needed)")) : null,
       p.third_party ? h("p", { class: "status-detail third-party" }, "Third-party service: your queries go to " + p.mcp_host + ".") : null,
-      h("div", { class: "caps" }, capBadges(p)),
-      p.rate_limit_note ? h("p", {}, p.rate_limit_note) : null
+      h("div", { class: "caps" }, capBadges(p))
     );
     if (p.executable) {
       const out = h("p", { role: "status" }, "");
@@ -517,49 +357,6 @@ function renderCards() {
   }
 }
 
-// ---------- Search Submission ----------
-async function submit(e) {
-  e.preventDefault();
-  const query = $("query").value.trim();
-  if (!query) return;
-  const out = $("output");
-  $("welcome-hero").hidden = true;
-  state.controller?.abort();
-  state.controller = new AbortController();
-  $("go").disabled = true;
-  $("cancel").hidden = false;
-
-  const pendingTurn = h(
-    "div",
-    { class: "chat-turn" },
-    h("div", { class: "user-msg" }, h("div", { class: "user-msg-text" }, query)),
-    h("div", { class: "assistant-msg" }, h("div", { class: "loading-pulse" }, h("span", { class: "dot-pulse" }), "Searching…"))
-  );
-  out.append(pendingTurn);
-  scrollChatToBottom();
-
-  try {
-    if (!state.selected) throw new Error("Choose a search engine first");
-    const metaLabel = byId(state.selected)?.name || state.selected;
-    const data = await api("/api/search", { query, provider: state.selected, max_results: 10 }, state.controller.signal);
-    const turn = { query, metaLabel, data };
-    pendingTurn.replaceWith(buildTurnNode(turn));
-    recordTurn(turn);
-    scrollChatToBottom();
-  } catch (err) {
-    pendingTurn.replaceWith(
-      err.name === "AbortError"
-        ? h("div", { class: "empty" }, "Search cancelled.")
-        : h("div", { class: "error", role: "alert" }, err.message, " ", h("button", { type: "button", id: "retry" }, "Retry"))
-    );
-    document.getElementById("retry")?.addEventListener("click", () => $("composer").requestSubmit());
-  } finally {
-    $("go").disabled = false;
-    $("cancel").hidden = true;
-    loadProviders().catch(() => {}); // statuses change after real calls (Available, Temporarily unavailable)
-  }
-}
-
 async function loadProviders() {
   const data = await api("/api/providers");
   state.providers = data.providers;
@@ -571,6 +368,8 @@ async function loadProviders() {
   renderSelector();
   renderCards();
   renderSelection();
+  renderEnginePicks();
+  setMode(chat.mode);
 }
 
 // ---------- Init & Listeners ----------
@@ -617,7 +416,8 @@ document.addEventListener("click", (e) => {
 });
 
 $("composer").addEventListener("submit", submit);
-$("cancel").addEventListener("click", () => state.controller?.abort());
+$("cancel").addEventListener("click", stopActive);
+document.querySelectorAll(".mode-btn").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
 $("query").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
@@ -641,4 +441,5 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+loadLlmStatus();
 loadProviders().catch((e) => $("output").replaceChildren(h("div", { class: "error" }, "Could not load providers: " + e.message)));

@@ -88,8 +88,8 @@ def test_provider_list_is_honest_before_any_call(rig):
     by = {p["id"]: p for p in data["providers"]}
     assert "demo" not in data and len(by) == 11
     assert by["exa"]["status"] == "not_verified" and by["exa"]["transport"] == "mcp" and by["exa"]["keyless"] and by["exa"]["mcp_host"] == "mcp.exa.test"
-    assert by["brave"]["status"] == "api_key_required" and by["brave"]["transport"] == "api"
-    for pid in ("google", "duckduckgo", "yahoo", "bing", "xai", "openai"):
+    for pid in ("google", "duckduckgo", "yahoo", "bing", "xai", "openai", "brave", "tavily"):  # this rig pins no Tavily
+        assert by[pid]["status"] == "coming_soon" and by[pid]["capabilities"] == []
         assert not by[pid]["executable"] and by[pid]["transport"] is None and by[pid]["status_detail"]
     assert all(p["status"] != "available" for p in by.values())  # nothing is Available until a real call succeeds
     raw = json.dumps(data)
@@ -158,9 +158,9 @@ def test_connection_test_updates_status_and_handles_every_case(rig):
     _, bad = rig.j("POST", "/api/providers/test", {"provider": "parallel"})
     assert bad["ok"] is False and rig.provider("parallel")["status"] == "temporarily_unavailable"
     _, nokey = rig.j("POST", "/api/providers/test", {"provider": "brave"})
-    assert nokey["ok"] is False and "OMNISEARCH_KEY_BRAVE" in nokey["message"]
+    assert nokey["ok"] is False and "Coming soon" in nokey["message"]
     _, restricted = rig.j("POST", "/api/providers/test", {"provider": "google"})
-    assert restricted["ok"] is False and "MCP" in restricted["message"]
+    assert restricted["ok"] is False and "Coming soon" in restricted["message"]
 
 
 def test_analytics_are_computed_from_real_executions_only(rig):
@@ -224,11 +224,6 @@ def test_input_validation(rig, body):
     assert status == 400 and "error" in d
 
 
-def test_unsupported_filter_is_reported_by_the_provider(rig):
-    _, d = rig.j("POST", "/api/search", {"provider": "exa", "query": "q", "freshness": "week"})
-    assert d["status"] == "skipped" and "does not support search filters" in d["error_message"]
-
-
 def test_compare_needs_two_providers(rig):
     assert rig.j("POST", "/api/compare", {"providers": ["exa"], "query": "q"})[0] == 400
     assert rig.j("POST", "/api/compare", {"providers": ["exa", "exa"], "query": "q"})[0] == 400
@@ -246,7 +241,7 @@ def test_post_hardening(rig):
     assert rig.call("POST", "/api/search", raw="provider=exa&query=x", headers={"Content-Type": "application/x-www-form-urlencoded"})[0] == 415
     assert rig.call("POST", "/api/search", raw="not json", headers=jh)[0] == 400
     assert rig.call("POST", "/api/search", raw="[1]", headers=jh)[0] == 400
-    assert rig.call("POST", "/api/search", raw="x" * 40000, headers=jh)[0] == 413
+    assert rig.call("POST", "/api/search", raw="x" * 70000, headers=jh)[0] == 413
     assert rig.call("GET", "/nope")[0] == 404 and rig.call("POST", "/nope", {})[0] == 404
     assert rig.call("GET", "/../../etc/passwd")[0] == 404
     assert rig.call("GET", "/logos/..%2f..%2fserver.py")[0] == 404 and rig.call("GET", "/logos/nothing.svg")[0] == 404

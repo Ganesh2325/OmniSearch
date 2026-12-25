@@ -173,7 +173,7 @@ async def _run_mcp(args: argparse.Namespace, registry: ProviderRegistry, creds: 
                 print(f"{args.id} has no MCP server pinned.")
                 return 1
             cred = creds.get(args.id)
-            headers = {adapter.server.auth.header: f"{adapter.server.auth.scheme} {cred.reveal()}".strip()} if cred else {}
+            headers = {adapter.server.auth.header: f"{adapter.server.auth.scheme} {cred.reveal()}".strip()} if cred else dict(adapter.server.keyless_headers)
             client = McpClient(transport, adapter.server.url, adapter.info.name, headers)
             tools = await client.ensure_ready()
             print(f"{adapter.info.name}: {client.server_info.get('name', '?')} at {adapter.server.url}  ({'with key' if cred else 'keyless'})")
