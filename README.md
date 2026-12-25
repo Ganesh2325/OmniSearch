@@ -42,7 +42,15 @@ python -m omnisearch.web
 
 Keys live on the server. People using the website never see or enter them.
 
-Create the file `backend/.env` (git ignores it) and add your keys:
+The quickest way is to paste all the lines at once, then test them:
+
+```bash
+cd backend
+PYTHONPATH=src python3 -m omnisearch.cli import-keys    # paste, then Enter on an empty line
+PYTHONPATH=src python3 -m omnisearch.cli check          # one search per engine
+```
+
+Or create the file `backend/.env` (git ignores it) yourself:
 
 ```
 OMNISEARCH_KEY_SERPAPI=your-serpapi-key

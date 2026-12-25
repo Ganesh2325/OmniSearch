@@ -75,6 +75,11 @@ def _parse(text: str) -> dict[str, str]:
     return values
 
 
+def keys_from_text(text: str) -> dict[str, str]:
+    """Recognised keys in pasted ``NAME=value`` lines."""
+    return keys_from_mapping(_parse(text.lstrip("\ufeff")))
+
+
 def load_keys(paths: list[Path] | None = None) -> dict[str, str]:
     out: dict[str, str] = {}
     for path in paths if paths is not None else env_paths():

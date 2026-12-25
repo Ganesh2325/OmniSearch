@@ -39,7 +39,7 @@ from omnisearch.providers.registry import ConnectionState, ProviderRegistry
 from omnisearch.providers.transport import UrllibTransport
 from omnisearch.routing.intent import classify
 from omnisearch.routing.recommend import ProviderProfile, recommend
-from omnisearch.security.envfile import keys_from_mapping, load_keys, save_key
+from omnisearch.security.envfile import keys_from_mapping, keys_from_text, load_keys, save_key
 from omnisearch.web.logo import BRAND_SITES, LogoError, fetch_logo
 
 DEFAULT_PRICING = Path(os.environ.get("OMNISEARCH_PRICING_FILE", Path(__file__).resolve().parents[2] / "config" / "pricing.json"))
@@ -142,6 +142,12 @@ async def _run(args: argparse.Namespace) -> int:
     if args.cmd == "mcp":
         return await _run_mcp(args, registry, creds)
 
+    if args.cmd == "import-keys":
+        return _import_keys()
+
+    if args.cmd == "check":
+        return await _check(registry, creds)
+
     if args.cmd == "set-key":
         if args.provider == "serpapi":  # one key for Google, Bing, Yahoo, DuckDuckGo and Brave
             name, label = "OMNISEARCH_KEY_SERPAPI", "SerpApi"
@@ -171,6 +177,53 @@ async def _run(args: argparse.Namespace) -> int:
             print(f"{n} requests: " + (f"${c.total:.4f}".rstrip("0").rstrip(".") + f" ({c.basis}, list price)" if c.total is not None else f"unpriced: {c.note}"))
         return 0
     return 2
+
+
+def _read_pasted_lines() -> str:
+    if not sys.stdin.isatty():
+        return sys.stdin.read()
+    print("Paste your key lines (NAME=key). Nothing is shown as you paste. Press Enter on an empty line to finish.")
+    lines: list[str] = []
+    while True:
+        line = getpass.getpass("")
+        if not line.strip():
+            return "\n".join(lines)
+        lines.append(line)
+
+
+def _import_keys() -> int:
+    saved, path = [], None
+    for name, value in keys_from_text(_read_pasted_lines()).items():
+        try:
+            path = save_key(name, value)
+            saved.append(name)
+        except ValueError as exc:
+            print(f"Not saved: {name}: {exc}")
+    if not saved:
+        print("No keys found. Each line must look like OMNISEARCH_KEY_SERPAPI=your-key")
+        return 1
+    print(f"Saved {', '.join(saved)} to {path} (git ignores it).")
+    return 0
+
+
+async def _check(registry: ProviderRegistry, creds: dict[str, Credential]) -> int:
+    """Run one real search on every engine that can be used and say what happened. Never prints a key."""
+    ready = [a.id for a in registry.all() if a.executable and (a.info.credential_optional or a.id in creds)]
+    print(f"Testing {len(ready)} engines with one search each...")
+    responses = await SearchExecutor(registry).compare(ready, SearchRequest(query="coffee", max_results=3), creds)
+    failed = 0
+    for r in responses:
+        if r.ok and r.results:
+            print(f"  {r.provider:<11} OK      {len(r.results)} results, for example {r.results[0].url}")
+            continue
+        failed += 1
+        print(f"  {r.provider:<11} FAILED  {r.error_message or 'the search returned no results'}")
+        if r.provider_data.get("raw_output"):
+            print(f"{'':<14}reply: {r.provider_data['raw_output'][:600]}")
+    for a in registry.all():
+        if a.executable and a.id not in ready:
+            print(f"  {a.id:<11} NOT CONNECTED (no key)")
+    return 1 if failed else 0
 
 
 async def _run_mcp(args: argparse.Namespace, registry: ProviderRegistry, creds: dict[str, Credential]) -> int:
@@ -284,6 +337,8 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--requests", type=int)
     sk = sub.add_parser("set-key", help="save an API key to the local .env file without showing it")
     sk.add_argument("provider", choices=[*ProviderRegistry(UrllibTransport()).ids(), "serpapi"])
+    sub.add_parser("import-keys", help="paste several NAME=key lines at once; they are saved to .env")
+    sub.add_parser("check", help="run one search on every connected engine and report what works")
     fl = sub.add_parser("fetch-logo", help="download a provider's own icon from its website")
     fl.add_argument("provider", choices=sorted(BRAND_SITES))
     m = sub.add_parser("mcp", help="work with MCP servers and the official registry")

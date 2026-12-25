@@ -1,5 +1,6 @@
 """Local key storage, leak protection, You.com over MCP and the logo download. All keys here are made up."""
 
+import io
 import json
 import re
 import subprocess
@@ -270,3 +271,46 @@ def test_every_engine_has_a_description_without_connector_wording():
     ids = ProviderRegistry(FakeTransport()).ids()
     assert set(ABOUT) == set(ids)
     assert not any(re.search(r"\bMCP\b|API|\bkey\b", text) for text in ABOUT.values())
+
+
+# ---------------- paste several keys at once, then check every engine ----------------
+def test_import_keys_saves_each_line_keeps_other_keys_and_prints_no_value(tmp_path, monkeypatch, capsys):
+    p = tmp_path / ".env"
+    p.write_text("OMNISEARCH_KEY_YOU=keep-this-one\nOMNISEARCH_KEY_FIRECRAWL=old-value-000\n")
+    monkeypatch.setenv("OMNISEARCH_ENV_FILE", str(p))
+    pasted = f"\ufeffOMNISEARCH_KEY_SERPAPI={SK}\r\nOMNISEARCH_KEY_FIRECRAWL= fc-test-654321\r\n"
+    monkeypatch.setattr("sys.stdin", io.StringIO(pasted))
+    assert cli.main(["import-keys"]) == 0
+    assert load_keys([p]) == {"OMNISEARCH_KEY_YOU": "keep-this-one", "OMNISEARCH_KEY_SERPAPI": SK, "OMNISEARCH_KEY_FIRECRAWL": "fc-test-654321"}
+    out = capsys.readouterr().out
+    assert SK not in out and "fc-test-654321" not in out and "OMNISEARCH_KEY_SERPAPI" in out
+
+
+def test_import_keys_reads_hidden_lines_from_a_terminal(tmp_path, monkeypatch):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    lines = iter([f"OMNISEARCH_KEY_SERPAPI={SK}", "OMNISEARCH_KEY_FIRECRAWL=fc-test-654321", ""])
+    p = tmp_path / ".env"
+    monkeypatch.setenv("OMNISEARCH_ENV_FILE", str(p))
+    monkeypatch.setattr("sys.stdin", Terminal())
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": next(lines))
+    assert cli.main(["import-keys"]) == 0 and len(load_keys([p])) == 2
+    monkeypatch.setattr("sys.stdin", io.StringIO("hello\n"))
+    assert cli.main(["import-keys"]) == 1
+
+
+def test_check_reports_each_engine_without_printing_keys(tmp_path, monkeypatch, capsys):
+    good = FakeMcpServer(tools=[search_tool("web_search_exa")], handlers={"web_search_exa": lambda a: text_result("Title: T\nURL: https://t.example/1\n")})
+    bad = FakeMcpServer(tools=[search_tool("firecrawl_search")], handlers={"firecrawl_search": lambda a: text_result("bad key fc-test-654321", is_error=True)})
+    cfg = McpConfig({"exa": McpServerConfig(id="exa", url="https://a.example/mcp", keyless=True, search_tools=("web_search_exa",)),
+                     "firecrawl": McpServerConfig(id="firecrawl", url="https://b.example/mcp", keyless=True, search_tools=("firecrawl_search",)),
+                     "google": McpServerConfig(id="google", url="https://c.example/mcp", search_tools=("search",), key_env="OMNISEARCH_KEY_SERPAPI")})
+    monkeypatch.setattr("omnisearch.mcp.config.McpConfig.load", classmethod(lambda cls, *a, **k: cfg))
+    monkeypatch.setattr(cli, "UrllibTransport", lambda: FakeTransport({"https://a.example/mcp": good, "https://b.example/mcp": bad}))
+    monkeypatch.setenv("OMNISEARCH_KEY_FIRECRAWL", "fc-test-654321")
+    monkeypatch.delenv("OMNISEARCH_KEY_SERPAPI", raising=False)
+    assert cli.main(["check"]) == 1
+    out = capsys.readouterr().out
+    assert "exa         OK" in out and "firecrawl   FAILED" in out and "google      NOT CONNECTED" in out and "fc-test-654321" not in out
