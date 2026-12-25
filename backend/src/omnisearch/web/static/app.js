@@ -182,11 +182,14 @@ function closeMobileSidebar() {
   $("sidebar-backdrop").hidden = true;
 }
 
+// Only engines that can run are listed. state.providers keeps them all, so saved chats still show names and logos.
+const usable = () => state.providers.filter((p) => p.executable);
+
 // ---------- Single Search Engine Dropdown ----------
 function renderSelector() {
   const list = $("provider-list");
   list.replaceChildren();
-  for (const p of state.providers) {
+  for (const p of usable()) {
     const li = h(
       "li",
       {
@@ -317,10 +320,9 @@ async function renderAnalytics() {
 function renderCards() {
   const box = $("provider-cards");
   box.replaceChildren();
-  const executableCount = state.providers.filter((p) => p.executable && p.capabilities.length).length;
-  $("provider-count-pill").textContent = executableCount + " / " + state.providers.length;
+  $("provider-count-pill").textContent = usable().length;
 
-  for (const p of state.providers) {
+  for (const p of usable()) {
     const card = h(
       "div",
       { class: "card" },

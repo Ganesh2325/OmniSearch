@@ -109,8 +109,6 @@ function refreshTurn(turn) {
 }
 
 // ---------- composer ----------
-const usable = () => state.providers.filter((p) => p.executable);
-
 function renderEnginePicks() {
   if (chat.picks === null && state.providers.length) chat.picks = new Set(usable().map((p) => p.id));
   $("engine-picks").replaceChildren(...usable().map((p) => {
