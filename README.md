@@ -46,15 +46,9 @@ PYTHONPATH=src python3 -m omnisearch.cli set-key you
 
 Input is hidden. Keys go to `.env` in the repository root, which git ignores, and are read by the server only. The browser never receives them. A test fails if a key-shaped string is committed. If a key has been shared anywhere, revoke it and create a new one.
 
-## You.com logo
+## Engine status
 
-The logo is You.com's trademark, so it is not copied into this repository by hand. Download it from their site once:
-
-```bash
-PYTHONPATH=src python3 -m omnisearch.cli fetch-logo you
-```
-
-Until then a plain "Y" placeholder is shown. If the download fails, save their icon as `backend/src/omnisearch/web/static/logos/you.svg` (or `.png`).
+On start the console connects to each usable engine and lists its tools (no query is sent), so working engines show **Available** without any clicks. An engine that answered your last search stays verified across restarts. A failed check or search changes the badge.
 
 ## If an engine fails
 
@@ -80,7 +74,7 @@ cd backend
 python3 -m pytest tests -q              # no network
 ruff check src tests
 python3 -m mypy src --ignore-missing-imports
-tests/e2e/run_ui_check.sh               # 39 browser checks against a loopback MCP server (needs Chromium + agent-browser)
+tests/e2e/run_ui_check.sh               # 41 browser checks against a loopback MCP server (needs Chromium + agent-browser)
 ```
 
 ## Documents

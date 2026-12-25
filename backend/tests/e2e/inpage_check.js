@@ -22,6 +22,9 @@
   const click = (root, re) => [...root.querySelectorAll('button')].find((b) => re.test(b.textContent)).click();
 
   // ---- engines
+  ok('every usable engine is Available on load, with no clicking', await waitFor(() => ['exa', 'tavily', 'parallel', 'firecrawl', 'you'].every((id) => $(`#provider-list li[data-id=${id}] .badge.s-available`))) && !document.body.textContent.includes('Not verified yet'),
+    $$('#provider-list li[aria-disabled=false] .badge').map((b) => b.textContent).join());
+  ok('the You.com logo is used', $('#provider-list li[data-id=you] img').getAttribute('src') === '/logos/you.svg');
   ok('no demo wording anywhere', !/demo|canned/i.test(document.documentElement.outerHTML.replace(/demonstrat/gi, '')));
   const off = $$('#provider-list li[aria-disabled=true]');
   ok('7 engines are Coming soon and cannot be picked', off.length === 7 && off.every((li) => li.textContent.includes('Coming soon')), off.length);

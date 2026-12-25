@@ -777,6 +777,7 @@ button.primary:disabled { opacity: 0.55; cursor: wait; }
 
 /* Live-data additions */
 .badge.s-not_configured { color: var(--mute); }
+.badge.s-checking { color: var(--mute); }
 .badge.s-not_verified { color: var(--warn); border-color: rgba(251, 191, 36, 0.45); background: var(--warn-soft); }
 .status-detail { color: var(--mute); font-size: 12.5px; margin: 2px 0; }
 .analytics-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

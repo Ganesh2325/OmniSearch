@@ -3,6 +3,7 @@
 
 const STATUS_LABEL = {
   available: "Available",
+  checking: "Checking…",
   not_verified: "Not verified yet",
   not_configured: "Not configured",
   api_key_required: "API key required",
@@ -370,6 +371,8 @@ async function loadProviders() {
   renderSelection();
   renderEnginePicks();
   setMode(chat.mode);
+  // start-up connection checks are still running: look again shortly
+  if (state.providers.some((p) => p.status === "checking")) setTimeout(() => loadProviders().catch(() => {}), 1500);
 }
 
 // ---------- Init & Listeners ----------

@@ -79,6 +79,14 @@ class Telemetry:
         with self._lock, self._db:
             self._db.execute("DELETE FROM executions")
 
+    def last_successes(self) -> set[str]:
+        """Providers whose most recent recorded call succeeded."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT provider FROM executions WHERE status = 'success' AND id IN (SELECT MAX(id) FROM executions GROUP BY provider)"
+            ).fetchall()
+        return {r[0] for r in rows}
+
     # ---- analytics -----------------------------------------------------
     def _rows(self, since: float | None) -> list[Any]:
         with self._lock:

@@ -3,19 +3,22 @@
 import json
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
 from omnisearch import cli
 from omnisearch.domain.models import SearchRequest
-from omnisearch.mcp.config import McpConfig
+from omnisearch.mcp.config import McpConfig, McpServerConfig
 from omnisearch.mcp.parse import parse_tool_result
 from omnisearch.providers.base import Credential, HttpResponse
 from omnisearch.providers.registry import ProviderRegistry
 from omnisearch.security.envfile import load_keys, save_key
 from omnisearch.security.url_guard import UrlGuard
+from omnisearch.telemetry import Telemetry
 from omnisearch.web.logo import LogoError, fetch_logo, icon_extension, logo_url
+from omnisearch.web.server import ConsoleApp
 from tests.conftest import FakeTransport, run
 from tests.mcp_fakes import FakeMcpServer, search_tool, text_result
 
@@ -152,3 +155,54 @@ def test_only_real_images_are_accepted():
     assert icon_extension(b"\x89PNG\r\n\x1a\nrest") == "png" and icon_extension(SVG) == "svg"
     for bad in (b"<html></html>", b"<svg><script>1</script></svg>", b'<svg><a href="javascript:x"/></svg>'):
         assert icon_extension(bad) is None
+
+
+# ---------------- status survives restarts and is checked on start ----------------
+def _wait(app):
+    for _ in range(300):
+        if not app.checking:
+            return
+        time.sleep(0.01)
+    raise AssertionError("checks did not finish")
+
+
+def _statuses(app):
+    return {p["id"]: p["status"] for p in app.providers()["providers"]}
+
+
+def test_engines_are_checked_on_start_without_sending_a_query():
+    exa = FakeMcpServer(tools=[search_tool("web_search_exa")])
+    down = FakeMcpServer()
+    down.http_error = 503
+    cfg = McpConfig({"exa": McpServerConfig(id="exa", url="https://a.example/mcp", keyless=True, search_tools=("web_search_exa",)),
+                     "parallel": McpServerConfig(id="parallel", url="https://b.example/mcp", keyless=True, search_tools=("web_search",))})
+    app = ConsoleApp(env={}, mcp_config=cfg, transport=FakeTransport({"https://a.example/mcp": exa, "https://b.example/mcp": down}), telemetry=Telemetry(":memory:"))
+    try:
+        assert _statuses(app)["exa"] == "not_verified"
+        app.start_checks()
+        _wait(app)
+        assert _statuses(app)["exa"] == "available" and _statuses(app)["parallel"] == "temporarily_unavailable"
+        assert exa.calls == [] and down.calls == []
+    finally:
+        app.runner.close()
+
+
+def test_a_successful_search_is_remembered_after_restart(tmp_path):
+    server = FakeMcpServer(tools=[search_tool("web_search_exa")], handlers={"web_search_exa": lambda a: text_result("Title: T\nURL: https://t.example/1\n")})
+    cfg = McpConfig({"exa": McpServerConfig(id="exa", url="https://a.example/mcp", keyless=True, search_tools=("web_search_exa",))})
+
+    def start():
+        return ConsoleApp(env={}, mcp_config=cfg, transport=FakeTransport({"https://a.example/mcp": server}), telemetry=Telemetry(tmp_path / "t.db"))
+
+    first = start()
+    first.search({"provider": "exa", "query": "q"})
+    first.runner.close()
+    again = start()
+    try:
+        assert _statuses(again)["exa"] == "available"
+        server.http_error = 503  # but a failing start-up check overrides the memory
+        again.start_checks()
+        _wait(again)
+        assert _statuses(again)["exa"] == "temporarily_unavailable"
+    finally:
+        again.runner.close()

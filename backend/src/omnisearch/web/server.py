@@ -103,11 +103,30 @@ class ConsoleApp:
         self.quota = QuotaManager(QuotaPolicy(max_requests_per_minute=120, max_requests_per_day=3000))
         self._quota_lock = threading.Lock()
         self.runner = LoopRunner()
-        self.tests: dict[str, tuple[bool, ErrorKind | None]] = {}
+        # An engine that worked last time is still verified after a restart; start_checks() then re-confirms it.
+        self.tests: dict[str, tuple[bool, ErrorKind | None]] = {pid: (True, None) for pid in self.telemetry.last_successes()}
+        self.checking: set[str] = set()
 
     # ---- helpers -------------------------------------------------------
     def _usable(self, adapter) -> bool:
         return adapter.executable and (adapter.info.credential_optional or adapter.id in self.credentials)
+
+    def start_checks(self) -> None:
+        """Test every usable engine in the background (connect and list tools; no search, no query sent)."""
+
+        async def check(adapter) -> None:
+            before = self.tests.get(adapter.id)
+            try:
+                ok, _, kind = await adapter.check_connection(self.credentials.get(adapter.id))
+                if self.tests.get(adapter.id) is before and not (ok and adapter.info.verify_by_search):
+                    self.tests[adapter.id] = (ok, kind)  # a real search that finished meanwhile wins
+            finally:
+                self.checking.discard(adapter.id)
+
+        for adapter in self.registry.all():
+            if self._usable(adapter):
+                self.checking.add(adapter.id)
+                asyncio.run_coroutine_threadsafe(check(adapter), self.runner.loop)
 
     def _query(self, value, what: str = "Enter a search query") -> str:
         if not isinstance(value, str) or not value.strip():
@@ -159,6 +178,8 @@ class ConsoleApp:
                 state = ConnectionState(a.id in self.credentials, tested[0] if tested else None, tested[1] if tested else None)
                 view = self.registry.status(a.id, state)
                 status, detail = view.status.value, view.detail
+                if a.id in self.checking and status != "available":
+                    status, detail = "checking", "Checking the connection…"
             else:
                 status, detail = "coming_soon", COMING_SOON_WHY.get(a.id, "Not built yet.")
             mcp = isinstance(a, McpSearchAdapter) and a.executable
@@ -407,6 +428,7 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     httpd = serve("127.0.0.1", args.port)
     app: ConsoleApp = httpd.app  # type: ignore[attr-defined]
+    app.start_checks()
     live = [a.id for a in app.registry.all() if a.executable]
     keys = list(app.credentials)
     print(f"OmniSearch console: http://localhost:{httpd.server_address[1]}\n"
