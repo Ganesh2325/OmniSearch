@@ -29,13 +29,12 @@
   // ---- engines
   ok('every usable engine is Available on load, with no clicking', await waitFor(() => ['exa', 'tavily', 'parallel', 'firecrawl', 'you', 'google', 'bing', 'yahoo', 'duckduckgo', 'brave'].every((id) => $(`#provider-list li[data-id=${id}] .badge.s-available`))));
   ok('the composer has no Time or More results boxes', !$('#freshness') && !$('#deep') && !/More results|Time/.test($('#composer').innerText), $('#composer').innerText);
-  const off = $$('#provider-list li[aria-disabled=true]');
-  ok('2 engines are Coming soon and cannot be picked', off.length === 2 && off.every((li) => li.textContent.includes('Coming soon')), off.length);
+  ok('only usable engines are listed', $$('#provider-list li').length === 10 && !/Coming soon|Not connected/.test($('#provider-list').textContent), $$('#provider-list li').length);
   ok('10 engines can be picked and compared', $$('#engine-picks input').map((i) => i.value).sort().join() === 'bing,brave,duckduckgo,exa,firecrawl,google,parallel,tavily,yahoo,you');
   $('#provider-button').click();
   ok('engine list shows no connection or key details', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
   $('#provider-button').click();
-  ok('every provider logo actually loads', await waitFor(() => $$('#provider-list img').length === 12 && $$('#provider-list img').every((i) => i.complete && i.naturalWidth > 0)));
+  ok('every provider logo actually loads', await waitFor(() => $$('#provider-list img').length === 10 && $$('#provider-list img').every((i) => i.complete && i.naturalWidth > 0)));
   ok('the new Exa logo is used', await (async () => (await (await fetch('/logos/exa.svg')).text()).includes('#1119ec'))());
   ok('the new Bing and You.com logos are used', $('#provider-list li[data-id=bing] img').getAttribute('src') === '/logos/bing.svg' && $('#provider-list li[data-id=you] img').getAttribute('src') === '/logos/you.svg');
 
@@ -176,9 +175,8 @@
   ok('analytics shows no key or connector wording', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
   $('#nav-providers').click();
   const cards = $$('#provider-cards .card');
-  ok('12 engine cards, 2 Coming soon', cards.length === 12 && cards.filter((c) => c.textContent.includes('Coming soon')).length === 2);
+  ok('10 engine cards, none Coming soon or Not connected', cards.length === 10 && !cards.some((c) => /Coming soon|Not connected/.test(c.textContent)), cards.length);
   ok('no Check now buttons, and every card explains its engine', !cards.some((c) => c.querySelector('button')) && cards.every((c) => c.querySelector('.about')?.textContent.length > 40));
-  ok('only xAI and OpenAI say Coming soon', cards.filter((c) => c.textContent.includes('Coming soon')).map((c) => c.querySelector('h3 img').getAttribute('src')).join() === '/logos/xai.svg,/logos/openai.svg');
   ok('engine cards show no key or connector details', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
   $('#nav-search').click();
   ok('no horizontal page overflow', document.documentElement.scrollWidth <= window.innerWidth);

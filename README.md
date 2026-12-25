@@ -8,10 +8,11 @@ A unified search workspace: pick a search provider in the composer, run a query,
 |---|---|
 | Google, Bing, Yahoo, DuckDuckGo, Brave | Through [SerpApi's MCP server](https://github.com/serpapi/serpapi-mcp). Need your SerpApi key (one for all five). |
 | Exa, Tavily, Parallel, Firecrawl, You.com | Through their own MCP servers. Free, rate limited, without a key. Your own keys are optional. |
-| xAI, OpenAI | **Coming soon** |
+| xAI, OpenAI | Not built yet |
 
 None has been run against the live servers from the build sandbox.
 
+- **Only working setups are listed:** engines that are not built or have no key are left out of the website.
 - **One engine** or **Compare engines:** the same query goes to every ticked engine at once, each panel filling as it answers.
 - **Layout:** equal-sized panels that wrap onto new rows, each scrolling on its own, so any number of engines fits.
 - **Parallel chats:** start a new search while others are still running.
@@ -109,7 +110,7 @@ cd backend
 python3 -m pytest tests -q              # no network
 ruff check src tests
 python3 -m mypy src --ignore-missing-imports
-tests/e2e/run_ui_check.sh               # 60 browser checks against a loopback MCP server (needs Chromium + agent-browser)
+tests/e2e/run_ui_check.sh               # 59 browser checks against a loopback MCP server (needs Chromium + agent-browser)
 ```
 
 ## Documents
