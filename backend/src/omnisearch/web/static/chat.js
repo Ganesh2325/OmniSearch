@@ -114,7 +114,7 @@ function setMode(mode) {
   $("selector-wrap").hidden = mode !== "single";
   $("engine-picks").hidden = mode !== "compare";
   $("go").textContent = mode === "compare" ? "Compare" : "Search";
-  if (mode === "compare") $("privacy").textContent = "Your query is sent to every engine you tick. No API keys are needed.";
+  if (mode === "compare") $("privacy").textContent = "Your query is sent to every engine you tick. API keys stay on your machine's server.";
   else renderPrivacy(byId(state.selected));
 }
 

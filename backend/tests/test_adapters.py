@@ -121,9 +121,9 @@ def test_credential_never_reprs_secret():
 
 
 # ---------------- registry / honest status ----------------
-def test_registry_has_all_eleven_in_brief_order():
+def test_registry_has_the_brief_eleven_in_order_plus_you():
     reg = ProviderRegistry(FakeTransport(), McpConfig({}))
-    assert reg.ids() == ["google", "bing", "yahoo", "duckduckgo", "brave", "exa", "tavily", "parallel", "firecrawl", "xai", "openai"]
+    assert reg.ids() == ["google", "bing", "yahoo", "duckduckgo", "brave", "exa", "tavily", "parallel", "firecrawl", "xai", "openai", "you"]
 
 
 def test_unavailable_providers_never_report_available_and_never_search():

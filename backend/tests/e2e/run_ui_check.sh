@@ -10,13 +10,15 @@ WORK="$(mktemp -d)"
 export AGENT_BROWSER_SOCKET_DIR="${AGENT_BROWSER_SOCKET_DIR:-/tmp/ab}"
 mkdir -p "$AGENT_BROWSER_SOCKET_DIR" "$SHOTS"
 export PYTHONPATH=src:.
+export OMNISEARCH_ENV_FILE=/dev/null  # real keys in .env must never be sent to the test servers
 
 cat > "$WORK/mcp.json" <<EOF
 {"servers": {
   "exa": {"url": "http://127.0.0.1:$MCP_PORT/exa", "keyless": true, "search_tools": ["web_search_exa"]},
   "parallel": {"url": "http://127.0.0.1:$MCP_PORT/parallel", "keyless": true, "search_tools": ["web_search"]},
   "firecrawl": {"url": "http://127.0.0.1:$MCP_PORT/firecrawl", "keyless": true, "search_tools": ["firecrawl_search"]},
-  "tavily": {"url": "http://127.0.0.1:$MCP_PORT/tavily", "keyless": true, "search_tools": ["tavily_search"]}
+  "tavily": {"url": "http://127.0.0.1:$MCP_PORT/tavily", "keyless": true, "search_tools": ["tavily_search"]},
+  "you": {"url": "http://127.0.0.1:$MCP_PORT/you", "keyless": true, "search_tools": ["you-search"]}
 }}
 EOF
 

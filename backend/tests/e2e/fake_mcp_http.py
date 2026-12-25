@@ -72,6 +72,8 @@ def make_servers() -> dict[str, FakeMcpServer]:
         "/parallel": FakeMcpServer(handlers={"web_search": parallel}, sse=True, server_name="fake-parallel"),
         "/firecrawl": FakeMcpServer(tools=[search_tool("firecrawl_search")], handlers={"firecrawl_search": lambda a: text_result("No results found.")},
                                     server_name="fake-firecrawl"),
+        "/you": FakeMcpServer(tools=[search_tool("you-search", limit_prop="count")], server_name="fake-you", handlers={
+            "you-search": lambda a: text_result(json.dumps({"results": {"web": [{"url": "https://you.example.net/a", "title": "You result", "snippets": ["text"]}]}}))}),
         "/tavily": FakeMcpServer(tools=[search_tool("tavily_search")], handlers={"tavily_search": tavily}, server_name="fake-tavily"),
     }
 

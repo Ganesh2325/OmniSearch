@@ -35,8 +35,8 @@ _BARE_URL = re.compile(r"https?://[^\s<>\")\]]+")
 _KV = re.compile(r"^\s*[-*]?\s*([A-Za-z][A-Za-z _/-]{1,30}?)\s*:\s*(.*)$")
 _KV_URL = {"url", "link", "source", "source url", "href"}
 _KV_TITLE = {"title", "name", "headline"}
-_KV_DATE = {"published", "published date", "publication date", "date", "publisheddate", "published at"}
-_KV_SNIPPET = {"summary", "description", "snippet", "text", "content", "excerpt", "highlights", "abstract"}
+_KV_DATE = {"page age", "published", "published date", "publication date", "date", "publisheddate", "published at"}
+_KV_SNIPPET = {"snippets", "summary", "description", "snippet", "text", "content", "excerpt", "highlights", "abstract"}
 
 
 def _first(d: dict, keys: tuple[str, ...]) -> Any:
@@ -73,6 +73,44 @@ def _find_result_list(obj: Any, depth: int = 0) -> list[dict] | None:
             if found:
                 return found
     return None
+
+
+def _find_sections(obj: Any, depth: int = 0) -> dict[str, list[dict]] | None:
+    """Some engines answer with separate ``web`` and ``news`` lists. Both must be kept."""
+    if depth > 5 or not isinstance(obj, dict):
+        return None
+    found = {
+        k: [x for x in obj[k] if isinstance(x, dict) and _is_url(_first(x, URL_KEYS))]
+        for k in ("web", "news") if isinstance(obj.get(k), list)
+    }
+    if found.get("news"):
+        return {k: v for k, v in found.items() if v}
+    for value in obj.values():
+        nested = _find_sections(value, depth + 1)
+        if nested:
+            return nested
+    return None
+
+
+def _build_payload(payload: Any, max_results: int) -> list[SearchResult]:
+    """Results from one decoded payload. ``max_results`` applies per section when the engine splits web and news."""
+    sections = _find_sections(payload)
+    if not sections:
+        return _build(_find_result_list(payload) or [], max_results)
+    out: list[SearchResult] = []
+    seen: set[str] = set()
+    for name, items in sections.items():
+        for r in _build(items, max_results):
+            if r.url not in seen:
+                seen.add(r.url)
+                r.rank = len(out) + 1
+                r.metadata["section"] = name
+                out.append(r)
+    return out
+
+
+def _with_text(results: list[SearchResult]) -> int:
+    return sum(1 for r in results if r.snippet)
 
 
 def _from_object(item: dict, rank: int) -> SearchResult | None:
@@ -158,7 +196,7 @@ def _from_key_value_text(text: str) -> list[dict]:
                 cur["text"] = (cur.get("text", "") + " " + val).strip()
                 last = "text"
         elif last == "text":
-            cur["text"] = (cur.get("text", "") + " " + line.strip()).strip()
+            cur["text"] = (cur.get("text", "") + " " + line.strip().removeprefix("- ")).strip()
     flush()
     return items
 
@@ -261,7 +299,7 @@ def _parse_json_only(result: dict[str, Any], max_results: int) -> list[SearchRes
             kind = classify_message(message)
             raise ProviderError(kind, f"The search service returned an error: {message}", retryable=kind == ErrorKind.RATE_LIMIT)
     for payload in payloads:
-        results = _build(_find_result_list(payload) or [], max_results)
+        results = _build_payload(payload, max_results)
         if results:
             return results
     if any(_has_empty_result_list(p) for p in payloads):
@@ -301,31 +339,27 @@ def parse_tool_result(result: dict[str, Any], max_results: int, json_only: bool 
     (sign-up instructions, error pages) must never be turned into "results"."""
     if json_only:
         return _parse_json_only(result, max_results)
-    candidates: list[list[dict]] = []
-    if result.get("structuredContent") is not None:
-        found = _find_result_list(result["structuredContent"])
-        if found:
-            candidates.append(found)
+    payloads = [result["structuredContent"]] if result.get("structuredContent") is not None else []
     texts = _texts(result)
     for t in texts:
-        stripped = t.strip()
-        if stripped[:1] in "[{":
+        if t.strip()[:1] in "[{":
             try:
-                found = _find_result_list(json.loads(stripped))
+                payloads.append(json.loads(t.strip()))
             except json.JSONDecodeError:
-                found = None
-            if found:
-                candidates.append(found)
+                pass
+    best: list[SearchResult] = []
+    for payload in payloads:
+        found = _build_payload(payload, max_results)
+        if found and (not best or _with_text(found) > _with_text(best)):
+            best = found
     joined = "\n\n".join(texts)
-    for finder in (_from_key_value_text, _from_markdown):
-        if not candidates:
-            items = finder(joined)
-            if items:
-                candidates.append(items)
-    for items in candidates:
-        results = _build(items, max_results)
-        if results:
-            return results
+    if not _with_text(best):  # structured data may hold only links while the text carries the snippets
+        for finder in (_from_key_value_text, _from_markdown):
+            found = _build(finder(joined), max_results)
+            if found and (not best or _with_text(found) > _with_text(best)):
+                best = found
+    if best:
+        return best
     if len(joined) < 300 and _NO_RESULTS.search(joined):
         return []  # the server said, in so many words, that nothing matched
     raise _unreadable(result)

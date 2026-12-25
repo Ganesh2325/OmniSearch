@@ -54,6 +54,7 @@ class McpServerConfig:
     metered: bool = False
     timeout_s: float | None = None
     keyless_headers: dict[str, str] = field(default_factory=dict)  # sent only when there is no key
+    keyless_url: str | None = None  # separate free endpoint used when there is no key
 
     @property
     def configured(self) -> bool:
@@ -116,6 +117,9 @@ class McpConfig:
             url = raw.get("url")
             if url:
                 url = validate_server_url(url, allow_loopback)
+            keyless_url = raw.get("keyless_url")
+            if keyless_url:
+                keyless_url = validate_server_url(keyless_url, allow_loopback)
             auth = raw.get("auth") or {}
             key_env = raw.get("key_env")
             if key_env and not _KEY_ENV.match(key_env):
@@ -131,7 +135,7 @@ class McpConfig:
                 key_env=key_env, json_only=bool(raw.get("json_only", False)), auto_select=auto,
                 verify_by_search=bool(raw.get("verify_by_search", False)), third_party=bool(raw.get("third_party", False)),
                 metered=bool(raw.get("metered", False)), timeout_s=raw.get("timeout_s"),
-                keyless_headers={str(k): str(v) for k, v in (raw.get("keyless_headers") or {}).items()},
+                keyless_headers={str(k): str(v) for k, v in (raw.get("keyless_headers") or {}).items()}, keyless_url=keyless_url,
             )
         return cls(servers, p)
 
@@ -139,6 +143,8 @@ class McpConfig:
         """Add or replace a server entry and write the file atomically."""
         if server.url:
             validate_server_url(server.url, allow_loopback)
+        if server.keyless_url:
+            validate_server_url(server.keyless_url, allow_loopback)
         self._servers[server.id] = server
         if self.path is None:
             return
@@ -150,7 +156,7 @@ class McpConfig:
             "source": server.source, "verified_on": server.verified_on, "notes": server.notes,
             "key_env": server.key_env, "json_only": server.json_only, "auto_select": server.auto_select,
             "verify_by_search": server.verify_by_search, "third_party": server.third_party, "metered": server.metered,
-            "timeout_s": server.timeout_s, "keyless_headers": server.keyless_headers,
+            "timeout_s": server.timeout_s, "keyless_headers": server.keyless_headers, "keyless_url": server.keyless_url,
         }
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")

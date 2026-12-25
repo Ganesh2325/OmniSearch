@@ -100,7 +100,23 @@ class McpClient:
         except OSError as exc:
             raise ProviderError(ErrorKind.NETWORK, f"Network error contacting {self._name} MCP server") from exc
 
+    def _redact(self, text: str) -> str:
+        """A server may echo the key back in an error; it must not reach logs or the UI."""
+        for value in self._headers.values():
+            secret = value.split()[-1] if value.split() else ""
+            if len(secret) >= 8:
+                text = text.replace(secret, "[redacted]")
+        return text
+
     async def _rpc(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        try:
+            return await self._rpc_unredacted(method, params)
+        except ProviderError as exc:
+            exc.message = self._redact(exc.message)
+            exc.args = (exc.message,)
+            raise
+
+    async def _rpc_unredacted(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         self._next_id += 1
         rid = self._next_id
         msg: dict[str, Any] = {"jsonrpc": "2.0", "id": rid, "method": method}

@@ -25,9 +25,11 @@
   ok('no demo wording anywhere', !/demo|canned/i.test(document.documentElement.outerHTML.replace(/demonstrat/gi, '')));
   const off = $$('#provider-list li[aria-disabled=true]');
   ok('7 engines are Coming soon and cannot be picked', off.length === 7 && off.every((li) => li.textContent.includes('Coming soon')), off.length);
-  ok('4 keyless engines can be picked and compared', $$('#engine-picks input').map((i) => i.value).sort().join() === 'exa,firecrawl,parallel,tavily');
+  ok('5 keyless engines can be picked and compared', $$('#engine-picks input').map((i) => i.value).sort().join() === 'exa,firecrawl,parallel,tavily,you');
   ok('no "needs an API key" wording for the user', !/API key required|needs an API key \(/.test(document.body.innerText));
   ok('no DeepSeek or AI judging anywhere', !/deepseek|ai-judged|ollama/i.test(document.documentElement.outerHTML));
+
+  ok('every provider logo actually loads', await waitFor(() => $$('#provider-list img').length === 12 && $$('#provider-list img').every((i) => i.complete && i.naturalWidth > 0)));
 
   // ---- paging and recency
   await choose('exa');
@@ -87,8 +89,8 @@
   ok('compare mode shows engine ticks, hides the single selector', visible($('#engine-picks')) && !visible($('#selector-wrap')));
   await send('slow-tavily agent news many');
   ok('fast engines render while the slow one is still searching', await waitFor(() => last().querySelector('[data-engine=exa] .result')) && !!last().querySelector('.engine-col[data-engine=tavily] .loading-pulse'));
-  ok('all 4 engines finish', await waitFor(() => !busy()));
-  ok('one column and one scorecard row per engine', last().querySelectorAll('.engine-col').length === 4 && last().querySelectorAll('.scorecard tbody tr').length === 4);
+  ok('all 5 engines finish', await waitFor(() => !busy()));
+  ok('one column and one scorecard row per engine', last().querySelectorAll('.engine-col').length === 5 && last().querySelectorAll('.scorecard tbody tr').length === 5);
   const row = (id) => [...last().querySelectorAll(`.scorecard tr[data-engine=${id}] td`)].map((td) => td.textContent);
   ok('scorecard: time, free cost, results, unique sources', /ms$/.test(row('tavily')[1]) && row('tavily')[2] === 'free tier' && row('tavily')[3] === '2' && row('tavily')[6] === '1', row('tavily').join('|'));
   ok('an engine with no dates shows a dash, not zero recent', row('parallel')[4] === '–', row('parallel').join('|'));
@@ -103,10 +105,10 @@
 
   // ---- analytics and providers
   $('#nav-analytics').click();
-  ok('analytics built from real searches', await waitFor(() => $$('#analytics-table-wrap tbody tr').length === 4));
+  ok('analytics built from real searches', await waitFor(() => $$('#analytics-table-wrap tbody tr').length === 5));
   $('#nav-providers').click();
   const cards = $$('#provider-cards .card');
-  ok('11 provider cards, 7 Coming soon', cards.length === 11 && cards.filter((c) => c.textContent.includes('Coming soon')).length === 7);
+  ok('12 provider cards, 7 Coming soon', cards.length === 12 && cards.filter((c) => c.textContent.includes('Coming soon')).length === 7);
   $('#nav-search').click();
   ok('no horizontal page overflow', document.documentElement.scrollWidth <= window.innerWidth);
 

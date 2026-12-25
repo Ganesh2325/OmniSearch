@@ -142,6 +142,25 @@
       "verified_on": null,
       "source": "https://docs.tavily.com/documentation/keyless",
       "notes": "Keyless mode per Tavily docs; tool name not yet seen on a live server."
+    },
+    "you": {
+      "url": "https://api.you.com/mcp",
+      "keyless_url": "https://api.you.com/mcp/free",
+      "enabled": true,
+      "keyless": true,
+      "auth": {
+        "header": "Authorization",
+        "scheme": "Bearer"
+      },
+      "search_tools": [
+        "you-search"
+      ],
+      "timeout_s": 30,
+      "fixed_args": {},
+      "registry_name": null,
+      "verified_on": null,
+      "source": "https://you.com/docs/agents/mcp-server",
+      "notes": "Free profile: 100 queries/day without a key. Tool name from You.com docs; output not yet seen live."
     }
   }
 }

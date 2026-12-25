@@ -98,3 +98,10 @@ Check live: `mcp tools google`, `mcp tools duckduckgo`, `mcp tools yahoo`, then 
 - Google and DuckDuckGo pins (JoJ API) need a paid key, so they show "Coming soon". Setting `OMNISEARCH_KEY_JOJAPI` still enables them.
 - Yahoo is disabled: the owner saw the supplied server list only `validate_ip`.
 - Date filters are passed to a server only when its tool declares one (`tbs`, `time_range`, `freshness`, `startPublishedDate`, ...). Every result is also checked locally against its reported date.
+
+## Update: You.com added (2026-12-25)
+
+- MCP: `https://api.you.com/mcp` with `Authorization: Bearer <key>`; free profile `https://api.you.com/mcp/free`, 100 queries/day ([You.com MCP docs](https://you.com/docs/agents/mcp-server)). Tool `you-search`. Parameter names and output shape have **not been seen on the live server**.
+- Keyed price: $5 per 1,000 calls, from a [third-party summary](https://www.joinmassive.com/blog/youcom-search-api) citing You.com's docs. Marked `manually_configured`.
+- Firecrawl: an owner key can be set locally; it is sent as a Bearer header. Keyed calls have no configured price, so they show as unpriced.
+- Logo: the build sandbox could not reach you.com, so no You.com artwork is committed. `cli fetch-logo you` downloads it on the user's machine.

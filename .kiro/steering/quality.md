@@ -23,3 +23,5 @@ All three must be clean before a commit.
 
 ## Security checklist
 SSRF guard on every user-supplied URL; no redirects on provider API calls; untrusted provider text rendered as plain text; per-user quotas; secrets only via env or vault; account isolation on every query.
+
+- This repository is public. Never write a real API key into any tracked file, test, log, commit message or PR.

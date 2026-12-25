@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from omnisearch.providers.base import HttpRequest, HttpResponse
 
 FIXTURES = Path(__file__).parent / "fixtures"
+os.environ["OMNISEARCH_ENV_FILE"] = os.devnull  # a developer's real keys must never reach a test
 
 
 def load_fixture(name: str):

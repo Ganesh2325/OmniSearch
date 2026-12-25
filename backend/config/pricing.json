@@ -84,6 +84,30 @@
       "last_verified": "2026-12-24",
       "pricing_type": "official",
       "notes": "Keyless mode is free within a fair-use rate limit."
+    },
+    {
+      "provider": "you",
+      "product": "you_mcp_free",
+      "billing_unit": "request",
+      "unit_price": "0",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://you.com/docs/agents/mcp-server",
+      "last_verified": "2026-12-25",
+      "pricing_type": "official",
+      "notes": "Free profile, 100 queries per day."
+    },
+    {
+      "provider": "you",
+      "product": "you_mcp_keyed",
+      "billing_unit": "request",
+      "unit_price": "0.005",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://www.joinmassive.com/blog/youcom-search-api",
+      "last_verified": "2026-12-25",
+      "pricing_type": "manually_configured",
+      "notes": "$5 per 1,000 calls as reported by a third party citing You.com's docs. Confirm on your You.com account; free credits are not modelled."
     }
   ],
   "fx": {

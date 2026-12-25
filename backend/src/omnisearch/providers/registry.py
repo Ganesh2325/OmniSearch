@@ -19,6 +19,7 @@ from omnisearch.providers.parallel.adapter import ParallelAdapter
 from omnisearch.providers.tavily.adapter import TavilyAdapter
 from omnisearch.providers.xai.adapter import XaiAdapter
 from omnisearch.providers.yahoo.adapter import YahooAdapter
+from omnisearch.providers.you.adapter import YouAdapter
 
 # Display order matches the product brief.
 ADAPTER_CLASSES: tuple[type[ProviderAdapter], ...] = (
@@ -33,6 +34,7 @@ ADAPTER_CLASSES: tuple[type[ProviderAdapter], ...] = (
     FirecrawlAdapter,
     XaiAdapter,
     OpenAIAdapter,
+    YouAdapter,
 )
 
 
@@ -87,6 +89,8 @@ class ProviderRegistry:
         if state.last_test_ok is None:
             if info.setup_note:
                 return StatusView(ProviderStatus.NOT_VERIFIED, info.setup_note)
+            if keyless_ok and state.has_credential:
+                return StatusView(ProviderStatus.NOT_VERIFIED, "Your key is loaded. Not verified yet: run Test connection or a search.")
             if keyless_ok:
                 return StatusView(ProviderStatus.NOT_VERIFIED, "Works without a key at lower limits. Not verified yet: run Test connection or a search.")
             if info.verify_by_search:

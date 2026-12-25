@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
 import json
 import os
 import sys
@@ -38,12 +39,15 @@ from omnisearch.providers.registry import ConnectionState, ProviderRegistry
 from omnisearch.providers.transport import UrllibTransport
 from omnisearch.routing.intent import classify
 from omnisearch.routing.recommend import ProviderProfile, recommend
+from omnisearch.security.envfile import load_keys, save_key
+from omnisearch.web.logo import BRAND_SITES, LogoError, fetch_logo
 
 DEFAULT_PRICING = Path(os.environ.get("OMNISEARCH_PRICING_FILE", Path(__file__).resolve().parents[2] / "config" / "pricing.json"))
 
 
 def load_credentials(registry: ProviderRegistry, env: dict[str, str] | None = None) -> dict[str, Credential]:
-    env = env if env is not None else dict(os.environ)
+    if env is None:  # .env file first, real environment variables override it
+        env = {**load_keys(), **{k: v for k, v in os.environ.items() if v.strip()}}
     creds: dict[str, Credential] = {}
     for pid in registry.ids():
         shared = registry.get(pid).info.key_env  # e.g. one marketplace key for several engines
@@ -138,6 +142,26 @@ async def _run(args: argparse.Namespace) -> int:
     if args.cmd == "mcp":
         return await _run_mcp(args, registry, creds)
 
+    if args.cmd == "set-key":
+        info = registry.get(args.provider).info
+        name = info.key_env or f"OMNISEARCH_KEY_{info.id.upper()}"
+        try:
+            path = save_key(name, getpass.getpass(f"Paste the {info.name} API key (it will not be shown): "))
+        except ValueError as exc:
+            print(f"Not saved: {exc}")
+            return 1
+        print(f"Saved {name} to {path} (git-ignored). Restart the console.")
+        return 0
+
+    if args.cmd == "fetch-logo":
+        try:
+            print(f"Saved {await fetch_logo(args.provider, UrllibTransport())}. Reload the page.")
+            return 0
+        except (LogoError, ProviderError) as exc:
+            print(f"Could not fetch the logo: {getattr(exc, 'message', exc)}")
+            print(f"Save it by hand from {BRAND_SITES[args.provider]} as backend/src/omnisearch/web/static/logos/{args.provider}.svg (or .png).")
+            return 1
+
     if args.cmd == "estimate":
         for n in (1, 1000, 10000) if args.requests is None else (args.requests,):
             c = book.estimate(args.provider, args.product, n)
@@ -174,9 +198,10 @@ async def _run_mcp(args: argparse.Namespace, registry: ProviderRegistry, creds: 
                 return 1
             cred = creds.get(args.id)
             headers = {adapter.server.auth.header: f"{adapter.server.auth.scheme} {cred.reveal()}".strip()} if cred else dict(adapter.server.keyless_headers)
-            client = McpClient(transport, adapter.server.url, adapter.info.name, headers)
+            url = adapter.server.url if cred else adapter.server.keyless_url or adapter.server.url
+            client = McpClient(transport, url, adapter.info.name, headers)
             tools = await client.ensure_ready()
-            print(f"{adapter.info.name}: {client.server_info.get('name', '?')} at {adapter.server.url}  ({'with key' if cred else 'keyless'})")
+            print(f"{adapter.info.name}: {client.server_info.get('name', '?')} at {url}  ({'with key' if cred else 'keyless'})")
             for t in tools.values():
                 props = t.input_schema.get("properties") or {}
                 req = set(t.input_schema.get("required") or [])
@@ -254,6 +279,10 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--provider", required=True)
     e.add_argument("--product", required=True)
     e.add_argument("--requests", type=int)
+    sk = sub.add_parser("set-key", help="save an API key to the local .env file without showing it")
+    sk.add_argument("provider", choices=ProviderRegistry(UrllibTransport()).ids())
+    fl = sub.add_parser("fetch-logo", help="download a provider's own icon from its website")
+    fl.add_argument("provider", choices=sorted(BRAND_SITES))
     m = sub.add_parser("mcp", help="work with MCP servers and the official registry")
     msub = m.add_subparsers(dest="mcp_cmd", required=True)
     ms = msub.add_parser("search")

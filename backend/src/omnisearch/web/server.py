@@ -41,6 +41,7 @@ from omnisearch.providers.transport import UrllibTransport
 from omnisearch.routing.intent import classify
 from omnisearch.routing.recommend import ProviderProfile, recommend
 from omnisearch.telemetry import CostInfo, Telemetry
+from omnisearch.web.logo import logo_url
 from omnisearch.web.serialize import comparison_view, response_view
 
 STATIC = Path(__file__).parent / "static"
@@ -48,7 +49,7 @@ MAX_BODY = 64 * 1024
 MAX_QUERY = 500
 MAX_EXTRA_QUERIES = 3
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
+CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
 
 
 class BadRequest(Exception):
@@ -168,7 +169,7 @@ class ConsoleApp:
                 "has_key": a.id in self.credentials, "keyless": a.info.credential_optional,
                 "transport": ("mcp" if mcp else "api") if usable else None,
                 "mcp_host": urlsplit(a.server.url or "").hostname if usable and isinstance(a, McpSearchAdapter) else None,
-                "third_party": a.info.third_party and usable, "docs_url": a.info.docs_url,
+                "third_party": a.info.third_party and usable, "docs_url": a.info.docs_url, "logo": logo_url(a.id),
             })
         return {"providers": out}
 
@@ -337,7 +338,7 @@ def make_handler(app: ConsoleApp):
                 return self._static("index.html")
             if parts.path in ("/app.js", "/chat.js", "/app.css"):
                 return self._static(parts.path[1:])
-            if parts.path.startswith("/logos/") and parts.path.endswith(".svg"):
+            if parts.path.startswith("/logos/") and parts.path.endswith((".svg", ".png", ".ico")):
                 name = parts.path[len("/logos/"):]
                 if "/" not in name and "\\" not in name and (STATIC / "logos" / name).is_file():
                     return self._static(f"logos/{name}")

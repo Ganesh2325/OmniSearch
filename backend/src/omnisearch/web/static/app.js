@@ -111,7 +111,7 @@ const byId = (id) => state.providers.find((p) => p.id === id);
 function logo(p, large = false) {
   const pid = typeof p === "string" ? p : p?.id;
   const name = typeof p === "string" ? (byId(p)?.name || p) : (p?.name || pid || "Search");
-  const img = h("img", { src: "/logos/" + encodeURIComponent(pid || "google") + ".svg", alt: name + " logo" });
+  const img = h("img", { src: byId(pid)?.logo || "/logos/" + encodeURIComponent(pid || "google") + ".svg", alt: name + " logo" });
   return h("span", { class: large ? "logo logo-lg" : "logo", "aria-hidden": "true" }, img);
 }
 
@@ -256,7 +256,7 @@ function renderSelection() {
   $("sel-name").textContent = p ? p.name : "Choose search engine";
   const selLogo = $("sel-logo");
   if (p) {
-    selLogo.replaceChildren(h("img", { src: "/logos/" + encodeURIComponent(p.id) + ".svg", alt: p.name + " logo" }));
+    selLogo.replaceChildren(h("img", { src: p.logo, alt: p.name + " logo" }));
   } else {
     selLogo.replaceChildren(document.createTextNode("?"));
   }

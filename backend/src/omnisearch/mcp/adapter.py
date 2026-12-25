@@ -210,7 +210,8 @@ class McpSearchAdapter(ProviderAdapter):
             else:
                 headers.update(cfg.keyless_headers)
             assert cfg.url is not None
-            client = self._clients[key] = McpClient(self._transport, cfg.url, f"{self.info.name}", headers, timeout=self.default_timeout)
+            url = cfg.url if credential is not None else cfg.keyless_url or cfg.url
+            client = self._clients[key] = McpClient(self._transport, url, f"{self.info.name}", headers, timeout=self.default_timeout)
         return client
 
     def _discard(self, client: McpClient) -> None:
@@ -311,9 +312,9 @@ class McpSearchAdapter(ProviderAdapter):
         )
 
     def _billing_hint(self, credential: Credential | None) -> str | None:
-        """Keyless use is the provider's free tier. With a key the account is billed by the provider and the
-        MCP reply carries no per-call cost, so the call stays unpriced instead of guessing a mode and price."""
-        return f"{self.id}_mcp_free" if credential is None else None
+        """Keyless use is the provider's free tier. With a key the account is billed by the provider and the MCP
+        reply carries no per-call cost: it is priced only if the price book has a keyed rate for this provider."""
+        return f"{self.id}_mcp_free" if credential is None else f"{self.id}_mcp_keyed"
 
     async def check_connection(self, credential: Credential | None, timeout: float = 15.0) -> tuple[bool, str, ErrorKind | None]:  # type: ignore[override]
         if not self.executable:

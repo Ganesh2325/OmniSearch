@@ -86,7 +86,7 @@ def test_pages_have_strict_csp_and_contain_no_demo_content(rig):
 def test_provider_list_is_honest_before_any_call(rig):
     status, data = rig.j("GET", "/api/providers")
     by = {p["id"]: p for p in data["providers"]}
-    assert "demo" not in data and len(by) == 11
+    assert "demo" not in data and len(by) == 12
     assert by["exa"]["status"] == "not_verified" and by["exa"]["transport"] == "mcp" and by["exa"]["keyless"] and by["exa"]["mcp_host"] == "mcp.exa.test"
     for pid in ("google", "duckduckgo", "yahoo", "bing", "xai", "openai", "brave", "tavily"):  # this rig pins no Tavily
         assert by[pid]["status"] == "coming_soon" and by[pid]["capabilities"] == []
@@ -248,9 +248,9 @@ def test_post_hardening(rig):
 
 
 def test_logos_are_served_for_every_provider(rig):
-    for pid in [p["id"] for p in rig.j("GET", "/api/providers")[1]["providers"]]:
-        status, headers, body = rig.call("GET", f"/logos/{pid}.svg")
-        assert status == 200 and headers["Content-Type"].startswith("image/svg+xml") and b"<svg" in body, pid
+    for p in rig.j("GET", "/api/providers")[1]["providers"]:
+        status, headers, body = rig.call("GET", p["logo"])
+        assert status == 200 and headers["Content-Type"].startswith("image/") and body, p["id"]
 
 
 def test_estimate_endpoint(rig):
