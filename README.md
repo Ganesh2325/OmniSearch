@@ -38,24 +38,23 @@ $env:PYTHONPATH="src"
 python -m omnisearch.web
 ```
 
-## Connect Google, Bing, Yahoo, DuckDuckGo and Brave
+## Your API keys (developer, one time)
 
-Open the app, click **Connect Google, Bing, Yahoo, DuckDuckGo and Brave**, paste your SerpApi connection link and press **Connect**. The app checks it with one search, saves the key to `.env` on your computer and connects all five without a restart. The box then disappears.
+Keys live on the server. People using the website never see or enter them.
 
-## Your API keys
+Create the file `backend/.env` (git ignores it) and add your keys:
 
-This repository is **public**. Never paste a key into a file that git tracks, an issue or a chat. Save keys with:
-
-```bash
-cd backend                       # PowerShell: $env:PYTHONPATH="src" then use python
-PYTHONPATH=src python3 -m omnisearch.cli set-key serpapi      # Google, Bing, Yahoo, DuckDuckGo, Brave
-PYTHONPATH=src python3 -m omnisearch.cli set-key firecrawl
-PYTHONPATH=src python3 -m omnisearch.cli set-key you
+```
+OMNISEARCH_KEY_SERPAPI=your-serpapi-key
+OMNISEARCH_KEY_FIRECRAWL=your-firecrawl-key
+OMNISEARCH_KEY_YOU=your-you-key
 ```
 
-If no SerpApi key is found when the console starts, it asks you to paste it (the key or the whole link). It also reads `SERPAPI_API_KEY`, a `.env.txt` saved by Notepad, and moves a key typed into `mcp_servers.json` or `.env.example` into `.env` so it is not committed.
+On Windows, run `notepad .env` in the `backend` folder, paste the lines, save, and restart the app. On a hosting service, set the same names as environment variables instead.
 
-Input is hidden. Keys go to `.env` in the repository root, which git ignores, and are read by the server only. The browser never receives them. A test fails if a key-shaped string is committed. If a key has been shared anywhere, revoke it and create a new one.
+`SERPAPI` covers Google, Bing, Yahoo, DuckDuckGo and Brave. The other two are optional. This repository is **public**: never put a real key in a tracked file, an issue or a chat. If a key has been shared, create a new one and revoke the old.
+
+The console listens only on your own computer. Letting other people use it needs hosting and access controls that are not built yet.
 
 ## SerpApi usage
 
@@ -89,7 +88,7 @@ cd backend
 python3 -m pytest tests -q              # no network
 ruff check src tests
 python3 -m mypy src --ignore-missing-imports
-tests/e2e/run_ui_check.sh               # 68 browser checks against a loopback MCP server (needs Chromium + agent-browser)
+tests/e2e/run_ui_check.sh               # 60 browser checks against a loopback MCP server (needs Chromium + agent-browser)
 ```
 
 ## Documents

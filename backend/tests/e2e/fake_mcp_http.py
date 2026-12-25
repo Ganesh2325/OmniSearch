@@ -80,7 +80,7 @@ def make_servers() -> dict[str, FakeMcpServer]:
         "/parallel": FakeMcpServer(handlers={"web_search": parallel}, sse=True, server_name="fake-parallel"),
         "/firecrawl": FakeMcpServer(tools=[search_tool("firecrawl_search")], handlers={"firecrawl_search": lambda a: text_result("No results found.")},
                                     server_name="fake-firecrawl"),
-        "/serp": FakeMcpServer(server_name="fake-serpapi", require_header=("authorization", "Bearer e2e-serp-not-a-real-key"), handlers={"search": serp},
+        "/serp": FakeMcpServer(server_name="fake-serpapi", handlers={"search": serp},
                                tools=[{"name": "search", "inputSchema": {"type": "object", "properties": {"params": {"type": "object"}, "mode": {"type": "string"}}}}]),
         "/you": FakeMcpServer(tools=[search_tool("you-search", limit_prop="count")], server_name="fake-you", handlers={
             "you-search": lambda a: text_result(json.dumps({"results": {"web": [{"url": "https://you.example.net/a", "title": "You result", "snippets": ["text"]}]}}))}),

@@ -191,22 +191,17 @@ function renderSelector() {
       "li",
       {
         role: "option",
-        tabindex: p.executable || p.connect ? "0" : "-1",
-        "aria-disabled": String(!p.executable && !p.connect),
+        tabindex: p.executable ? "0" : "-1",
+        "aria-disabled": String(!p.executable),
         "aria-selected": String(state.selected === p.id),
         "data-id": p.id,
       },
       logo(p),
       h("div", { class: "opt-main" }, h("strong", {}, p.name), h("span", { class: "badge" }, p.category.replaceAll("_", " ")), statusBadge(p)),
-      h("div", { class: "opt-desc" }, p.executable ? p.description : p.connect ? "Click to connect." : p.status_detail),
+      h("div", { class: "opt-desc" }, p.executable ? p.description : p.status_detail),
       p.executable ? h("div", { class: "caps" }, capBadges(p)) : null
     );
     const choose = () => {
-      if (p.connect) {
-        closeList();
-        showConnect();
-        return;
-      }
       if (!p.executable) return;
       state.selected = p.id;
       showNotice("");
@@ -318,44 +313,6 @@ async function renderAnalytics() {
   wrapTable.replaceChildren(...[table, covBlock].filter(Boolean));
 }
 
-// ---------- connecting the engines that share one SerpApi link ----------
-const waiting = () => state.providers.filter((p) => p.connect);
-const nameList = (items) => items.map((p) => p.name.replace(" Search", "").replace("Microsoft ", "")).join(", ").replace(/, ([^,]*)$/, " and $1");
-
-function renderConnect() {
-  const need = waiting();
-  const title = need.length ? "Connect " + nameList(need) : "";
-  $("connect-panel").hidden = !need.length;
-  $("connect-cta").hidden = !need.length;
-  $("connect-title").textContent = title;
-  $("connect-cta").textContent = title;
-}
-
-function showConnect() {
-  switchView("providers");
-  $("connect-input").focus();
-}
-
-async function submitConnect(e) {
-  e.preventDefault();
-  const input = $("connect-input");
-  const value = input.value.trim();
-  if (!value) return;
-  $("connect-button").disabled = true;
-  $("connect-message").textContent = "Connecting…";
-  try {
-    const r = await api("/api/connect", { key: value });
-    $("connect-message").textContent = r.message;
-    if (r.ok || r.saved) input.value = "";
-    await loadProviders();
-    // keep a failure or success message visible after the form hides itself
-    $("connect-result").textContent = r.message;
-  } catch (err) {
-    $("connect-message").textContent = err.message;
-  }
-  $("connect-button").disabled = false;
-}
-
 // ---------- provider cards ----------
 function renderCards() {
   const box = $("provider-cards");
@@ -388,7 +345,6 @@ async function loadProviders() {
   renderCards();
   renderSelection();
   renderEnginePicks();
-  renderConnect();
   setMode(chat.mode);
   // start-up connection checks are still running: look again shortly
   if (state.providers.some((p) => p.status === "checking")) setTimeout(() => loadProviders().catch(() => {}), 1500);
@@ -439,8 +395,6 @@ document.addEventListener("click", (e) => {
 
 $("composer").addEventListener("submit", submit);
 $("cancel").addEventListener("click", stopActive);
-$("connect-panel").addEventListener("submit", submitConnect);
-$("connect-cta").addEventListener("click", showConnect);
 document.querySelectorAll(".mode-btn").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
 $("query").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {

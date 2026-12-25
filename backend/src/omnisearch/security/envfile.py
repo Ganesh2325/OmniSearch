@@ -82,20 +82,14 @@ def load_keys(paths: list[Path] | None = None) -> dict[str, str]:
     return out
 
 
-def clean_key(value: str) -> str:
-    """The key inside what the user pasted, or ``ValueError`` if it cannot be one."""
+def save_key(name: str, value: str, path: Path | None = None) -> Path:
+    if not _NAME.match(name):
+        raise ValueError("not a key variable name")
     value = key_from_input(value)
     if "://" in value:
         raise ValueError("That is a web address without a key in it")
     if not value or not value.isprintable() or any(c.isspace() for c in value):  # Ctrl+V can arrive as a control character
         raise ValueError("The key is empty or has spaces or control characters. Paste it with a right-click and try again")
-    return value
-
-
-def save_key(name: str, value: str, path: Path | None = None) -> Path:
-    if not _NAME.match(name):
-        raise ValueError("not a key variable name")
-    value = clean_key(value)
     path = path or env_paths()[-1]
     lines = [ln for ln in _read(path).splitlines() if not ln.strip().removeprefix("export ").startswith(f"{name}=")]
     path.write_text("\n".join([*lines, f"{name}={value}"]) + "\n", encoding="utf-8")

@@ -86,7 +86,6 @@
           <p>Pick one engine, or choose Compare engines to send the same query to all of them side by side. You can start new searches while others are still running.</p>
         </section>
 
-        <p class="connect-cta"><button type="button" id="connect-cta" class="link-btn" hidden></button></p>
         <section id="output" class="chat-thread" aria-live="polite"></section>
       </div>
     </main>
@@ -142,17 +141,6 @@
             <p class="providers-sub">See which search engines are ready to use.</p>
           </div>
         </div>
-        <form id="connect-panel" class="connect" autocomplete="off" hidden>
-          <h3 id="connect-title"></h3>
-          <p class="connect-help">Paste your SerpApi connection link once. It stays on this computer.</p>
-          <div class="connect-row">
-            <label class="sr" for="connect-input">SerpApi connection link</label>
-            <input type="password" id="connect-input" placeholder="https://mcp.serpapi.com/…/mcp" autocomplete="off" spellcheck="false">
-            <button type="submit" id="connect-button" class="primary">Connect</button>
-          </div>
-          <p id="connect-message" class="connect-message" role="status"></p>
-        </form>
-        <p id="connect-result" class="connect-message" role="status"></p>
         <div id="provider-cards" class="cards"></div>
       </div>
     </section>

@@ -880,14 +880,3 @@ details.raw pre { max-height: 280px; overflow: auto; background: var(--panel); b
   .composer-controls .engine-picks { scrollbar-width: none; }
   .composer-controls .engine-picks::-webkit-scrollbar { display: none; }
 }
-
-/* Connect box */
-.connect { border: 1px solid var(--accent); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; background: var(--panel); }
-.connect h3 { margin: 0 0 4px; font-size: 15.5px; }
-.connect-help { margin: 0 0 10px; color: var(--mute); font-size: 13px; }
-.connect-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.connect-row input { flex: 1 1 260px; min-width: 0; background: var(--panel-2); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; font: inherit; }
-.connect-message { margin: 8px 0 0; font-size: 13px; color: var(--warn); }
-.connect-message:empty { display: none; }
-.connect-cta { text-align: center; margin: 0 0 12px; }
-.connect-cta:has(button[hidden]) { display: none; }

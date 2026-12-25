@@ -17,7 +17,7 @@ from omnisearch.providers.base import Credential
 from omnisearch.providers.registry import ProviderRegistry
 from omnisearch.security.envfile import key_from_input, load_keys, save_key
 from omnisearch.telemetry import Telemetry
-from omnisearch.web.server import BadRequest, ConsoleApp
+from omnisearch.web.server import ConsoleApp
 from tests.conftest import FakeTransport, run
 from tests.mcp_fakes import FakeMcpServer, text_result
 
@@ -133,59 +133,20 @@ def test_a_dated_search_records_who_applied_the_date_filter():
     assert yahoo.ok and yahoo.provider_data["date_filter"] == "local"
 
 
-# ---------------- connecting from the page ----------------
-def console(tmp_path, monkeypatch, fake):
-    monkeypatch.setenv("OMNISEARCH_ENV_FILE", str(tmp_path / ".env"))
-    app = ConsoleApp(env={}, mcp_config=McpConfig.load(ROOT / "config" / "mcp_servers.json"), transport=FakeTransport({URL: fake}),
-                     telemetry=Telemetry(":memory:"))
-    return app
-
-
-def statuses(app):
-    return {p["id"]: (p["status"], p["connect"]) for p in app.providers()["providers"] if p["id"] in ENGINES}
-
-
-def test_pasting_the_link_connects_all_five_at_once_and_saves_it(tmp_path, monkeypatch, capsys):
-    app = console(tmp_path, monkeypatch, server())
-    try:
-        assert set(statuses(app).values()) == {("not_connected", True)}
-        out = app.connect({"key": f"https://mcp.serpapi.com/{KEY}/mcp"})
-        assert out == {"ok": True, "saved": True, "message": "Connected."}
-        assert set(statuses(app).values()) == {("available", False)}
-        assert load_keys([tmp_path / ".env"]) == {"OMNISEARCH_KEY_SERPAPI": KEY}
-        assert app.search({"provider": "bing", "query": "agents"})["status"] == "success"
-        seen = json.dumps([out, app.providers()]) + "".join(capsys.readouterr())
-        assert KEY not in seen
-    finally:
-        app.runner.close()
-
-
-def test_a_rejected_link_is_not_saved(tmp_path, monkeypatch, capsys):
-    app = console(tmp_path, monkeypatch, server())
-    try:
-        out = app.connect({"key": "https://mcp.serpapi.com/wrong-key-000000000000/mcp"})
-        assert out["ok"] is False and "not accepted" in out["message"]
-        assert not (tmp_path / ".env").exists() and set(statuses(app).values()) == {("not_connected", True)}
-        assert "wrong-key" not in "".join(capsys.readouterr())
-        for bad in ("", "two words", "https://mcp.serpapi.com/mcp", 5, "x" * 600):
-            with pytest.raises(BadRequest):
-                app.connect({"key": bad})
-    finally:
-        app.runner.close()
-
-
-def test_a_failed_test_search_keeps_the_key_and_logs_the_reason(tmp_path, monkeypatch, capsys):
-    app = console(tmp_path, monkeypatch, server(lambda a: text_result("something unexpected")))
-    try:
-        out = app.connect({"key": KEY})
-        assert out["ok"] is False and out["saved"] is True and (tmp_path / ".env").exists()
-        assert set(statuses(app).values()) == {("temporarily_unavailable", False)}
-        assert "something unexpected" in capsys.readouterr().err
-    finally:
-        app.runner.close()
-
-
 def test_saving_to_a_device_file_never_changes_its_permissions():
     before = os.stat(os.devnull).st_mode
     save_key("OMNISEARCH_KEY_SERPAPI", KEY, Path(os.devnull))
     assert os.stat(os.devnull).st_mode == before
+
+
+def test_a_key_in_the_server_env_file_connects_all_five_for_every_visitor(tmp_path, monkeypatch):
+    p = tmp_path / ".env"
+    p.write_text(f"OMNISEARCH_KEY_SERPAPI={KEY}\n")
+    monkeypatch.setenv("OMNISEARCH_ENV_FILE", str(p))
+    app = ConsoleApp(mcp_config=McpConfig.load(ROOT / "config" / "mcp_servers.json"), transport=FakeTransport({URL: server()}), telemetry=Telemetry(":memory:"))
+    try:
+        listed = {e["id"]: e for e in app.providers()["providers"]}
+        assert all(listed[e]["executable"] for e in ENGINES) and KEY not in json.dumps(listed)
+        assert app.search({"provider": "google", "query": "agents"})["status"] == "success"
+    finally:
+        app.runner.close()

@@ -2,7 +2,7 @@
 
 `[x]` = implemented and verified by the commands in `.kiro/steering/quality.md`. `[ ]` = not done. **Blocked** items need network access to package registries or provider documentation, which the build sandbox did not have (pip and npm returned 403, so FastAPI, SQLAlchemy, Next.js and React could not be installed or run).
 
-Verification at last update: `pytest` 345 passed, `ruff` clean, `mypy` clean (66 files), browser check 68/68. No live provider has been run from the build sandbox.
+Verification at last update: `pytest` 343 passed, `ruff` clean, `mypy` clean (66 files), browser check 60/60. No live provider has been run from the build sandbox.
 
 ## Phase 0: Audit and specification
 - [x] 0.1 Audit repository (empty, no commits). Greenfield.
@@ -61,7 +61,7 @@ Verification at last update: `pytest` 345 passed, `ruff` clean, `mypy` clean (66
 - [x] 2d.12 Google, Bing, Yahoo, DuckDuckGo and Brave through SerpApi's MCP server; new Exa logo.
 - [ ] 2d.13 **Needs network** Confirm SerpApi's Brave engine name and live response shapes.
 - [x] 2d.14 Missing key shows 'Not connected' and is asked for at start-up; engine descriptions on the Providers page; Check now buttons removed.
-- [x] 2d.15 Connect the SerpApi engines from the page: one pasted link, checked with a search, saved locally, never echoed.
+- 2d.15 Removed at the owner's request: connecting from the page. Keys are set by the developer on the server (`backend/.env` or environment).
 - [ ] 2d.5 **Needs network** Verify the four live servers.
 
 ## Phase 3: Search execution

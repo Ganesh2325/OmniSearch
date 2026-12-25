@@ -6,7 +6,7 @@
 const PAGE_SIZE = 10;
 const STORAGE_RATINGS = "omnisearch_ratings_v1";
 const WINDOW_LABEL = { day: "past 24 hours", week: "past week", month: "past month", year: "past year" };
-const chat = { mode: "single", picks: new Set(), known: new Set(), running: new Map(), expanded: new Set() };
+const chat = { mode: "single", picks: null, running: new Map(), expanded: new Set() };
 
 // Shown instead of technical error text. Details stay in the server's terminal.
 const FRIENDLY_ERROR = {
@@ -112,13 +112,7 @@ function refreshTurn(turn) {
 const usable = () => state.providers.filter((p) => p.executable);
 
 function renderEnginePicks() {
-  // an engine that becomes usable (for example after connecting) starts ticked
-  for (const p of usable()) {
-    if (!chat.known.has(p.id)) {
-      chat.known.add(p.id);
-      chat.picks.add(p.id);
-    }
-  }
+  if (chat.picks === null && state.providers.length) chat.picks = new Set(usable().map((p) => p.id));
   $("engine-picks").replaceChildren(...usable().map((p) => {
     const box = h("input", { type: "checkbox", value: p.id, checked: chat.picks.has(p.id) });
     box.addEventListener("change", () => (box.checked ? chat.picks.add(p.id) : chat.picks.delete(p.id)));
