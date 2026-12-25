@@ -318,7 +318,7 @@ class McpSearchAdapter(ProviderAdapter):
 
             result, latency_ms, client = await self._invoke(credential, timeout, arguments)
             try:
-                results = serp.parse_result(result, request.max_results)
+                results = serp.parse_result(result, request.max_results, self._config.serp.get("link_base", ""))
             except ProviderError as exc:
                 if serp.is_unknown_engine(exc) and index + 1 < len(engines):
                     continue

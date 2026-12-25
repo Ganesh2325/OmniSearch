@@ -64,7 +64,7 @@ def _explain_empty(doc: dict[str, Any]) -> None:
     )
 
 
-def parse_result(result: dict[str, Any], max_results: int) -> list[SearchResult]:
+def parse_result(result: dict[str, Any], max_results: int, link_base: str = "") -> list[SearchResult]:
     texts = [c["text"] for c in result.get("content") or [] if isinstance(c, dict) and isinstance(c.get("text"), str)]
     documents = [_decode(v) for v in [result.get("structuredContent"), *texts] if v is not None]
     if result.get("isError"):
@@ -73,7 +73,7 @@ def parse_result(result: dict[str, Any], max_results: int) -> list[SearchResult]
         if not isinstance(doc, dict):
             continue
         for key in RESULT_KEYS:
-            found = _results(doc.get(key), max_results)
+            found = _results(doc.get(key), max_results, link_base)
             if found:
                 return found
     for doc in documents:
@@ -94,13 +94,15 @@ def parse_result(result: dict[str, Any], max_results: int) -> list[SearchResult]
     raise error
 
 
-def _results(items: Any, max_results: int) -> list[SearchResult]:
+def _results(items: Any, max_results: int, link_base: str) -> list[SearchResult]:
     out: list[SearchResult] = []
     seen: set[str] = set()
     for item in items if isinstance(items, list) else []:
         if not isinstance(item, dict):
             continue
         url = item.get("link")
+        if link_base and isinstance(url, str) and url.startswith("/") and not url.startswith("//"):
+            url = link_base + url  # Brave lists redirect paths on its own site instead of the page address
         if not (isinstance(url, str) and url.startswith(("http://", "https://"))) or url in seen:
             continue
         seen.add(url)
