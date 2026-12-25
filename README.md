@@ -38,6 +38,10 @@ $env:PYTHONPATH="src"
 python -m omnisearch.web
 ```
 
+## Connect Google, Bing, Yahoo, DuckDuckGo and Brave
+
+Open the app, click **Connect Google, Bing, Yahoo, DuckDuckGo and Brave**, paste your SerpApi connection link and press **Connect**. The app checks it with one search, saves the key to `.env` on your computer and connects all five without a restart. The box then disappears.
+
 ## Your API keys
 
 This repository is **public**. Never paste a key into a file that git tracks, an issue or a chat. Save keys with:
@@ -85,7 +89,7 @@ cd backend
 python3 -m pytest tests -q              # no network
 ruff check src tests
 python3 -m mypy src --ignore-missing-imports
-tests/e2e/run_ui_check.sh               # 60 browser checks against a loopback MCP server (needs Chromium + agent-browser)
+tests/e2e/run_ui_check.sh               # 68 browser checks against a loopback MCP server (needs Chromium + agent-browser)
 ```
 
 ## Documents

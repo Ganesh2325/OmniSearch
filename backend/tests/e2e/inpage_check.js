@@ -26,6 +26,24 @@
   const titles = (root) => [...root.querySelectorAll('.result h3')].map((x) => x.textContent);
   const click = (root, re) => [...root.querySelectorAll('button')].find((b) => re.test(b.textContent)).click();
 
+  // ---- connecting Google, Bing, Yahoo, DuckDuckGo and Brave from the page
+  const five = ['google', 'bing', 'yahoo', 'duckduckgo', 'brave'];
+  ok('before connecting, the five engines say Not connected', five.every((id) => $(`#provider-list li[data-id=${id}]`).textContent.includes('Not connected')));
+  ok('the search screen offers to connect them', visible($('#connect-cta')) && $('#connect-cta').textContent === 'Connect Google, Bing, Yahoo, DuckDuckGo and Brave', $('#connect-cta').textContent);
+  $('#provider-button').click();
+  $('#provider-list li[data-id=google]').click();
+  ok('clicking a not-connected engine opens the connect box', visible($('#connect-panel')) && document.activeElement === $('#connect-input') && $('#connect-input').type === 'password');
+  ok('the connect box shows no key or connector wording', !/\bmcp\b|api[ -]?keys?/i.test(document.body.innerText), (document.body.innerText.match(/\bmcp\b|api[ -]?keys?/i) || [''])[0]);
+  $('#connect-input').value = 'https://mcp.serpapi.com/wrong-key-0000000000000/mcp';
+  $('#connect-panel').requestSubmit();
+  ok('a wrong link is refused with a message', await waitFor(() => $('#connect-message').textContent.includes('not accepted')) && visible($('#connect-panel')));
+  $('#connect-input').value = 'https://mcp.serpapi.com/e2e-serp-not-a-real-key/mcp';
+  $('#connect-panel').requestSubmit();
+  ok('the right link connects all five and hides the box', await waitFor(() => $('#connect-panel').hidden && five.every((id) => $(`#provider-list li[data-id=${id}] .badge.s-available`))), $('#connect-message').textContent);
+  ok('success is confirmed and the box is emptied', $('#connect-result').textContent === 'Connected.' && $('#connect-input').value === '' && !visible($('#connect-cta')));
+  ok('the pasted link is not kept in the browser', !JSON.stringify(localStorage).includes('e2e-serp') && !document.documentElement.outerHTML.includes('e2e-serp'));
+  $('#nav-search').click();
+
   // ---- engines
   ok('every usable engine is Available on load, with no clicking', await waitFor(() => ['exa', 'tavily', 'parallel', 'firecrawl', 'you', 'google', 'bing', 'yahoo', 'duckduckgo', 'brave'].every((id) => $(`#provider-list li[data-id=${id}] .badge.s-available`))));
   ok('the composer has no Time or More results boxes', !$('#freshness') && !$('#deep') && !/More results|Time/.test($('#composer').innerText), $('#composer').innerText);

@@ -35,12 +35,12 @@ from omnisearch.mcp.config import McpConfig
 from omnisearch.orchestration.executor import ExecutorConfig, SearchExecutor
 from omnisearch.orchestration.quota import QuotaExceeded, QuotaManager, QuotaPolicy
 from omnisearch.pricing.book import PriceBook
-from omnisearch.providers.base import Transport
+from omnisearch.providers.base import Credential, Transport
 from omnisearch.providers.registry import ConnectionState, ProviderRegistry
 from omnisearch.providers.transport import UrllibTransport
 from omnisearch.routing.intent import classify
 from omnisearch.routing.recommend import ProviderProfile, recommend
-from omnisearch.security.envfile import SERP, keys_from_mapping, load_keys, rescue_tracked_keys, save_key
+from omnisearch.security.envfile import SERP, clean_key, keys_from_mapping, load_keys, rescue_tracked_keys, save_key
 from omnisearch.telemetry import CostInfo, Telemetry
 from omnisearch.web.about import ABOUT
 from omnisearch.web.logo import logo_url
@@ -196,8 +196,46 @@ class ConsoleApp:
                 "id": a.id, "name": a.info.name, "category": a.info.category.value, "description": a.info.description,
                 "capabilities": sorted(c.value for c in a.info.capabilities) if usable else [],
                 "status": status, "status_detail": PUBLIC_STATUS.get(status, UNAVAILABLE), "executable": usable, "logo": logo_url(a.id), "about": ABOUT.get(a.id, ""),
+                "connect": status == "not_connected" and a.info.key_env == SERP,
             })
         return {"providers": out}
+
+    def connect(self, body: dict) -> dict:
+        """Connect the SerpApi engines from the page: check the pasted link with one search, then save it locally."""
+        value = body.get("key")
+        if not isinstance(value, str) or not value.strip() or len(value) > 500:
+            raise BadRequest("Paste your SerpApi connection link")
+        try:
+            credential = Credential(clean_key(value))
+        except ValueError:
+            raise BadRequest("That does not look like a SerpApi connection link. Copy it again and paste it here.") from None
+        engines = [a for a in self.registry.all() if a.executable and a.info.key_env == SERP]
+        if not engines:
+            raise BadRequest("No engine uses SerpApi in this setup")
+        self._reserve(1)
+        # A fixed query: SerpApi serves a repeated search from its cache without charging for it.
+        resp = self.runner.run(self.executor.execute(engines[0].id, SearchRequest(query="coffee", max_results=3), credential))
+        if not resp.ok:
+            raw = resp.provider_data.get("raw_output")
+            _log(f"[serpapi] connection test failed: {resp.error_message}" + (f"\n  server output: {raw}" if raw else ""))
+        if resp.error_kind == ErrorKind.AUTH:
+            return {"ok": False, "message": "That link was not accepted. Copy it again from your SerpApi account."}
+        try:
+            save_key(SERP, credential.reveal())
+        except OSError as exc:
+            _log(f"[serpapi] could not save to the .env file: {exc}")
+        for adapter in engines:
+            self.credentials[adapter.id] = credential
+            self.tests[adapter.id] = (True, None) if resp.ok else (False, resp.error_kind)
+        if resp.ok:
+            message = "Connected."
+        elif resp.error_kind == ErrorKind.RATE_LIMIT:
+            message = "Saved, but your SerpApi searches are used up for now."
+        elif resp.error_kind in (ErrorKind.NETWORK, ErrorKind.TIMEOUT):
+            message = "Saved, but the search service could not be reached. Check your internet connection."
+        else:
+            message = "Saved, but the test search failed. The reason is printed in the app window."
+        return {"ok": resp.ok, "saved": True, "message": message}
 
     def search(self, body: dict) -> dict:
         pid = self._provider_id(body.get("provider"))
@@ -385,7 +423,7 @@ def make_handler(app: ConsoleApp):
             if not self._host_ok():
                 return
             routes = {"/api/search": app.search, "/api/compare": app.compare, "/api/recommend": app.recommend, "/api/providers/test": app.test_connection, "/api/analytics/clear": app.clear_analytics,
-                      "/api/expand": app.expand}
+                      "/api/expand": app.expand, "/api/connect": app.connect}
             fn = routes.get(urlsplit(self.path).path)
             if fn is None:
                 return self._json(404, {"error": "Not found"})
