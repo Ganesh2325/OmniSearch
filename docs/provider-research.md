@@ -105,3 +105,13 @@ Check live: `mcp tools google`, `mcp tools duckduckgo`, `mcp tools yahoo`, then 
 - Keyed price: $5 per 1,000 calls, from a [third-party summary](https://www.joinmassive.com/blog/youcom-search-api) citing You.com's docs. Marked `manually_configured`.
 - Firecrawl: an owner key can be set locally; it is sent as a Bearer header. Keyed calls have no configured price, so they show as unpriced.
 - Logo: the build sandbox could not reach you.com, so no You.com artwork is committed. `cli fetch-logo you` downloads it on the user's machine.
+
+## Update: Google, Bing, Yahoo, DuckDuckGo, Brave through SerpApi (2026-12-26, owner's choice)
+
+- MCP: `https://mcp.serpapi.com/mcp`, `Authorization: Bearer <key>`. One `search` tool with `params` and `mode` ([serpapi-mcp](https://github.com/serpapi/serpapi-mcp)). The key is never put in the URL.
+- Query parameter: `q`, except Yahoo `p`. Date filter: Google `tbs`, DuckDuckGo `df`, Bing `filters`; Yahoo and Brave are filtered locally.
+- Brave's engine name is **not confirmed**: the app tries `brave`, then `brave_search` if the first is rejected as unknown.
+- Only `organic_results` (else `news_results`) are read.
+- Free plan 250 searches/month; price book uses $25 per 1,000 (third-party summaries of serpapi.com/pricing).
+- Legal note: Google sued SerpApi over scraping and [dropped the case](https://searchengineland.com/google-drops-lawsuit-against-serpapi-504645) on 2026-12-17, without prejudice.
+- This replaces the JoJ API, seoapi.com and Brave REST setups. **Nothing has been run against the live server.**

@@ -58,68 +58,99 @@
       "timeout_s": 30
     },
     "google": {
-      "url": "https://mcp.jojapi.com/googlesearch-api",
+      "url": "https://mcp.serpapi.com/mcp",
       "enabled": true,
       "keyless": false,
       "auth": {
         "header": "Authorization",
         "scheme": "Bearer"
       },
-      "key_env": "OMNISEARCH_KEY_JOJAPI",
-      "search_tools": [],
-      "auto_select": "single_query_tool",
-      "json_only": true,
-      "verify_by_search": true,
+      "key_env": "OMNISEARCH_KEY_SERPAPI",
+      "search_tools": [
+        "search"
+      ],
       "third_party": true,
       "metered": true,
       "timeout_s": 30,
       "fixed_args": {},
+      "serp": {
+        "engines": [
+          "google"
+        ],
+        "query_param": "q",
+        "date_param": "tbs",
+        "date_values": {
+          "day": "qdr:d",
+          "week": "qdr:w",
+          "month": "qdr:m",
+          "year": "qdr:y"
+        }
+      },
       "registry_name": null,
       "verified_on": null,
-      "source": "URL supplied by the project owner; auth from docs.jojapi.com/consumers/mcp",
-      "notes": "Third-party marketplace server. Stateless Streamable HTTP. Tool names not yet seen: check with `mcp tools`."
+      "source": "https://github.com/serpapi/serpapi-mcp",
+      "notes": "Owner's SerpApi account. The key is sent as a header, never in the URL. Engine parameters not yet seen live."
     },
     "duckduckgo": {
-      "url": "https://mcp.jojapi.com/duckduckgo",
+      "url": "https://mcp.serpapi.com/mcp",
       "enabled": true,
       "keyless": false,
       "auth": {
         "header": "Authorization",
         "scheme": "Bearer"
       },
-      "key_env": "OMNISEARCH_KEY_JOJAPI",
-      "search_tools": [],
-      "auto_select": "single_query_tool",
-      "json_only": true,
-      "verify_by_search": true,
+      "key_env": "OMNISEARCH_KEY_SERPAPI",
+      "search_tools": [
+        "search"
+      ],
       "third_party": true,
       "metered": true,
       "timeout_s": 30,
       "fixed_args": {},
+      "serp": {
+        "engines": [
+          "duckduckgo"
+        ],
+        "query_param": "q",
+        "date_param": "df",
+        "date_values": {
+          "day": "d",
+          "week": "w",
+          "month": "m",
+          "year": "y"
+        }
+      },
       "registry_name": null,
       "verified_on": null,
-      "source": "URL supplied by the project owner; auth from docs.jojapi.com/consumers/mcp",
-      "notes": "Third-party marketplace server. Stateless Streamable HTTP. Tool names not yet seen: check with `mcp tools`."
+      "source": "https://github.com/serpapi/serpapi-mcp",
+      "notes": "Owner's SerpApi account. The key is sent as a header, never in the URL. Engine parameters not yet seen live."
     },
     "yahoo": {
-      "url": "https://yahooslurp.seoapi.com/mcp",
-      "enabled": false,
-      "keyless": true,
+      "url": "https://mcp.serpapi.com/mcp",
+      "enabled": true,
+      "keyless": false,
       "auth": {
         "header": "Authorization",
         "scheme": "Bearer"
       },
-      "search_tools": [],
-      "auto_select": "search_named_only",
-      "json_only": true,
-      "verify_by_search": true,
+      "key_env": "OMNISEARCH_KEY_SERPAPI",
+      "search_tools": [
+        "search"
+      ],
       "third_party": true,
-      "metered": false,
+      "metered": true,
+      "timeout_s": 30,
       "fixed_args": {},
+      "serp": {
+        "engines": [
+          "yahoo"
+        ],
+        "query_param": "p"
+      },
       "registry_name": null,
       "verified_on": null,
-      "source": "URL supplied by the project owner",
-      "notes": "Disabled: the live server lists only validate_ip (reported by the owner), so it cannot search."
+      "source": "https://github.com/serpapi/serpapi-mcp",
+      "notes": "Owner's SerpApi account. The key is sent as a header, never in the URL. Engine parameters not yet seen live."
     },
     "tavily": {
       "url": "https://mcp.tavily.com/mcp",
@@ -161,6 +192,67 @@
       "verified_on": null,
       "source": "https://you.com/docs/agents/mcp-server",
       "notes": "Free profile: 100 queries/day without a key. Tool name from You.com docs; output not yet seen live."
+    },
+    "bing": {
+      "url": "https://mcp.serpapi.com/mcp",
+      "enabled": true,
+      "keyless": false,
+      "auth": {
+        "header": "Authorization",
+        "scheme": "Bearer"
+      },
+      "key_env": "OMNISEARCH_KEY_SERPAPI",
+      "search_tools": [
+        "search"
+      ],
+      "third_party": true,
+      "metered": true,
+      "timeout_s": 30,
+      "fixed_args": {},
+      "serp": {
+        "engines": [
+          "bing"
+        ],
+        "query_param": "q",
+        "date_param": "filters",
+        "date_values": {
+          "day": "ex1:\"ez1\"",
+          "week": "ex1:\"ez2\"",
+          "month": "ex1:\"ez3\""
+        }
+      },
+      "registry_name": null,
+      "verified_on": null,
+      "source": "https://github.com/serpapi/serpapi-mcp",
+      "notes": "Owner's SerpApi account. The key is sent as a header, never in the URL. Engine parameters not yet seen live."
+    },
+    "brave": {
+      "url": "https://mcp.serpapi.com/mcp",
+      "enabled": true,
+      "keyless": false,
+      "auth": {
+        "header": "Authorization",
+        "scheme": "Bearer"
+      },
+      "key_env": "OMNISEARCH_KEY_SERPAPI",
+      "search_tools": [
+        "search"
+      ],
+      "third_party": true,
+      "metered": true,
+      "timeout_s": 30,
+      "fixed_args": {},
+      "serp": {
+        "engines": [
+          "brave",
+          "brave_search"
+        ],
+        "query_param": "q"
+      },
+      "registry_name": null,
+      "verified_on": null,
+      "source": "https://github.com/serpapi/serpapi-mcp",
+      "notes": "Owner's SerpApi account. The key is sent as a header, never in the URL. Engine parameters not yet seen live."
     }
   }
 }

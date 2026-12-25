@@ -73,7 +73,7 @@ def test_env_files_are_ignored_by_git():
 
 def test_no_provider_key_is_committed():
     """The repository is public. Fail loudly if anything shaped like a real key is tracked or about to be."""
-    shapes = re.compile(r"fc-[0-9a-f]{32}|ydc-sk-[0-9A-Za-z<>-]{20,}|tvly-[0-9A-Za-z]{24,}|jk_[0-9A-Za-z]{24,}")
+    shapes = re.compile(r"fc-[0-9a-f]{32}|ydc-sk-[0-9A-Za-z<>-]{20,}|tvly-[0-9A-Za-z]{24,}|jk_[0-9A-Za-z]{24,}|serpapi\.com/[0-9a-f]{40,}|SERPAPI[A-Z_]*=[0-9a-f]{40,}|\b[0-9a-f]{62,64}\b")
     files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.split()
     leaked = [f for f in files if (ROOT / f).is_file() and shapes.search((ROOT / f).read_text(errors="ignore"))]
     assert leaked == []

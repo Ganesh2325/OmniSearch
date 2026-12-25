@@ -27,16 +27,27 @@
   const click = (root, re) => [...root.querySelectorAll('button')].find((b) => re.test(b.textContent)).click();
 
   // ---- engines
-  ok('every usable engine is Available on load, with no clicking', await waitFor(() => ['exa', 'tavily', 'parallel', 'firecrawl', 'you'].every((id) => $(`#provider-list li[data-id=${id}] .badge.s-available`))));
+  ok('every usable engine is Available on load, with no clicking', await waitFor(() => ['exa', 'tavily', 'parallel', 'firecrawl', 'you', 'google', 'bing', 'yahoo', 'duckduckgo', 'brave'].every((id) => $(`#provider-list li[data-id=${id}] .badge.s-available`))));
   ok('the composer has no Time or More results boxes', !$('#freshness') && !$('#deep') && !/More results|Time/.test($('#composer').innerText), $('#composer').innerText);
   const off = $$('#provider-list li[aria-disabled=true]');
-  ok('7 engines are Coming soon and cannot be picked', off.length === 7 && off.every((li) => li.textContent.includes('Coming soon')), off.length);
-  ok('5 engines can be picked and compared', $$('#engine-picks input').map((i) => i.value).sort().join() === 'exa,firecrawl,parallel,tavily,you');
+  ok('2 engines are Coming soon and cannot be picked', off.length === 2 && off.every((li) => li.textContent.includes('Coming soon')), off.length);
+  ok('10 engines can be picked and compared', $$('#engine-picks input').map((i) => i.value).sort().join() === 'bing,brave,duckduckgo,exa,firecrawl,google,parallel,tavily,yahoo,you');
   $('#provider-button').click();
   ok('engine list shows no connection or key details', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
   $('#provider-button').click();
   ok('every provider logo actually loads', await waitFor(() => $$('#provider-list img').length === 12 && $$('#provider-list img').every((i) => i.complete && i.naturalWidth > 0)));
+  ok('the new Exa logo is used', await (async () => (await (await fetch('/logos/exa.svg')).text()).includes('#1119ec'))());
   ok('the new Bing and You.com logos are used', $('#provider-list li[data-id=bing] img').getAttribute('src') === '/logos/bing.svg' && $('#provider-list li[data-id=you] img').getAttribute('src') === '/logos/you.svg');
+
+  // ---- the five SerpApi engines
+  for (const id of ['google', 'bing', 'yahoo', 'duckduckgo', 'brave']) {
+    await choose(id);
+    ok(id + ': a search returns its own listing', await search('agent frameworks ' + id) && last().querySelector('.result h3 a')?.href === 'https://' + id + '.example.net/a', last().textContent.slice(0, 120));
+  }
+  ok('the key never reaches the page', !document.documentElement.outerHTML.includes('e2e-serp') && clean(), (document.body.innerText.match(forbidden) || [''])[0]);
+  $('#new-chat').click();
+  state.threads.length = 0; renderHistory();
+  $('#nav-analytics').click(); await sleep(200); $('#analytics-clear').click(); await sleep(400); $('#nav-search').click();
 
   // ---- results only, paging, recency
   await choose('exa');
@@ -97,6 +108,7 @@
   $('#new-chat').click();
   $('.mode-btn[data-mode=compare]').click();
   ok('compare mode shows engine ticks, hides the single selector', visible($('#engine-picks')) && !visible($('#selector-wrap')));
+  for (const box of $$('#engine-picks input')) if (['google', 'bing', 'yahoo', 'duckduckgo', 'brave'].includes(box.value)) box.click();
   await send('slow-tavily agent news many');
   ok('fast engines render while the slow one is still searching', await waitFor(() => last().querySelector('[data-engine=exa] .result')) && !!last().querySelector('.engine-col[data-engine=tavily] .loading-pulse'));
   ok('all 5 engines finish', await waitFor(() => !busy()));
@@ -130,8 +142,16 @@
   ok('compare screen shows no key or connector wording', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
   ok('search box leaves most of the screen to results', $('#composer-dock').offsetHeight < window.innerHeight * 0.3, $('#composer-dock').offsetHeight + '/' + window.innerHeight);
 
+  // ---- all ten real engines at once
+  $('#new-chat').click();
+  for (const box of $$('#engine-picks input')) if (!box.checked) box.click();
+  await send('agent frameworks everywhere');
+  ok('all 10 engines answer in one comparison', await waitFor(() => !busy()) && last().querySelectorAll('.engine-col .result').length >= 9 && !last().querySelector('.error'), last().querySelector('.error')?.textContent);
+  const ten = layout();
+  ok('10 panels: aligned, equal size, nothing cut off', ten.noSideScroll && ten.inside && ten.sameWidth && ten.sameHeight && ten.rowsAligned && ten.titlesInside && ten.minWidth >= 300, JSON.stringify(ten));
+
   // ---- many engines: 14, built by copying real results under extra names
-  const source = state.threads[0].turns[0];
+  const source = state.threads.flatMap((t) => t.turns).find((t) => t.query.startsWith('slow-tavily'));
   const many = JSON.parse(JSON.stringify(source));
   many.id = 'many-engines';
   many.engines = [];
@@ -148,15 +168,15 @@
   ok('14 panels: aligned, equal size, nothing cut off', last().querySelectorAll('.engine-col').length === 14 && l.noSideScroll && l.inside && l.sameWidth && l.sameHeight && l.rowsAligned && l.titlesInside && l.minWidth >= 300, JSON.stringify(l));
   ok('14 engines: scorecard scrolls inside its own box', last().querySelector('.scorecard .table-wrap').scrollHeight > last().querySelector('.scorecard .table-wrap').clientHeight);
   last().remove();
-  state.providers.length -= 14;
+  state.providers = state.providers.filter((p) => !/^engine\d+$/.test(p.id));
 
   // ---- analytics and providers
   $('#nav-analytics').click();
-  ok('analytics built from real searches', await waitFor(() => $$('#analytics-table-wrap tbody tr').length === 5));
+  ok('analytics built from real searches', await waitFor(() => $$('#analytics-table-wrap tbody tr').length === 10));
   ok('analytics shows no key or connector wording', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
   $('#nav-providers').click();
   const cards = $$('#provider-cards .card');
-  ok('12 engine cards, 7 Coming soon', cards.length === 12 && cards.filter((c) => c.textContent.includes('Coming soon')).length === 7);
+  ok('12 engine cards, 2 Coming soon', cards.length === 12 && cards.filter((c) => c.textContent.includes('Coming soon')).length === 2);
   ok('engine cards show no key or connector details', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
   $('#nav-search').click();
   ok('no horizontal page overflow', document.documentElement.scrollWidth <= window.innerWidth);

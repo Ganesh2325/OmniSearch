@@ -1,4 +1,6 @@
-"""DuckDuckGo through the MCP server pinned in config/mcp_servers.json (chosen by the project owner)."""
+"""DuckDuckGo through SerpApi's MCP server, as set in config/mcp_servers.json (chosen by the project owner).
+
+SerpApi is a third party that collects these results from the engine's public pages."""
 
 from omnisearch.domain.models import Capability, ProviderCategory, ProviderStatus
 from omnisearch.mcp.adapter import McpSearchAdapter
@@ -10,8 +12,6 @@ class DuckDuckGoAdapter(McpSearchAdapter):
     base_info = ProviderInfo(
         id="duckduckgo", name="DuckDuckGo", category=ProviderCategory.TRADITIONAL,
         description="DuckDuckGo web search results.",
-        capabilities=frozenset({Capability.RAW_WEB_RESULTS}),
-        docs_url="https://jojapi.com/hub/api/duckduckgo",
-        default_status=ProviderStatus.LIMITED_CAPABILITY,
-        status_reason="No MCP server is pinned for DuckDuckGo, or it is disabled in config/mcp_servers.json.",
+        capabilities=frozenset({Capability.RAW_WEB_RESULTS}), docs_url="https://serpapi.com/",
+        default_status=ProviderStatus.NOT_VERIFIED, max_results_limit=20,
     )

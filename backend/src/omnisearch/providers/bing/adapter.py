@@ -1,25 +1,17 @@
-"""Bing: the Bing Search APIs were retired on 2025-08-11 (Microsoft Lifecycle announcement).
+"""Microsoft Bing through SerpApi's MCP server, as set in config/mcp_servers.json (chosen by the project owner).
 
-The successor, Grounding with Bing Search in Azure AI Agents, returns a model-written answer inside Azure
-rather than raw result listings, so it cannot back a raw-results provider here.
-"""
+SerpApi is a third party that collects these results from the engine's public pages."""
 
-from omnisearch.domain.models import ProviderCategory, ProviderStatus
-from omnisearch.providers.base import ProviderInfo, RestrictedAdapter
+from omnisearch.domain.models import Capability, ProviderCategory, ProviderStatus
+from omnisearch.mcp.adapter import McpSearchAdapter
+from omnisearch.providers.base import ProviderInfo
 
 
-class BingAdapter(RestrictedAdapter):
-    info = ProviderInfo(
-        id="bing",
-        name="Microsoft Bing",
-        category=ProviderCategory.TRADITIONAL,
-        description="Bing web index.",
-        capabilities=frozenset(),  # nothing is executable, so nothing is advertised
-        docs_url="https://learn.microsoft.com/en-us/lifecycle/announcements/bing-search-api-retirement",
-        default_status=ProviderStatus.INTEGRATION_RESTRICTED,
-        status_reason=(
-            "The Bing Search APIs were retired on 2025-08-11. The Microsoft successor, Grounding with Bing Search, "
-            "runs inside Azure AI Agents and returns generated answers, not raw result listings."
-        ),
-        requires_credential=False,
+class BingAdapter(McpSearchAdapter):
+    server_id = "bing"
+    base_info = ProviderInfo(
+        id="bing", name="Microsoft Bing", category=ProviderCategory.TRADITIONAL,
+        description="Bing web search results.",
+        capabilities=frozenset({Capability.RAW_WEB_RESULTS}), docs_url="https://serpapi.com/",
+        default_status=ProviderStatus.NOT_VERIFIED, max_results_limit=20,
     )

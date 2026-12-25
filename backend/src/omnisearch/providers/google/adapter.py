@@ -1,4 +1,6 @@
-"""Google Search through the MCP server pinned in config/mcp_servers.json (chosen by the project owner)."""
+"""Google Search through SerpApi's MCP server, as set in config/mcp_servers.json (chosen by the project owner).
+
+SerpApi is a third party that collects these results from the engine's public pages."""
 
 from omnisearch.domain.models import Capability, ProviderCategory, ProviderStatus
 from omnisearch.mcp.adapter import McpSearchAdapter
@@ -10,8 +12,6 @@ class GoogleAdapter(McpSearchAdapter):
     base_info = ProviderInfo(
         id="google", name="Google Search", category=ProviderCategory.TRADITIONAL,
         description="Google web search results.",
-        capabilities=frozenset({Capability.RAW_WEB_RESULTS}),
-        docs_url="https://jojapi.com/hub/api/googlesearch-api",
-        default_status=ProviderStatus.INTEGRATION_RESTRICTED,
-        status_reason="No MCP server is pinned for Google Search, or it is disabled in config/mcp_servers.json.",
+        capabilities=frozenset({Capability.RAW_WEB_RESULTS}), docs_url="https://serpapi.com/",
+        default_status=ProviderStatus.NOT_VERIFIED, max_results_limit=20,
     )

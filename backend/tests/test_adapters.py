@@ -3,9 +3,9 @@ import pytest
 from omnisearch.domain.models import Capability, ErrorKind, ProviderError, ProviderStatus, ResponseType, SearchRequest
 from omnisearch.mcp.config import McpConfig
 from omnisearch.providers.base import Credential
-from omnisearch.providers.brave.adapter import BraveAdapter
 from omnisearch.providers.registry import ConnectionState, ProviderRegistry
 from tests.conftest import FakeTransport, json_response, load_fixture, run
+from tests.rest_brave import BraveAdapter, RestRegistry
 
 KEY = Credential("secret-key-ABCDEFGH")
 
@@ -128,7 +128,7 @@ def test_registry_has_the_brief_eleven_in_order_plus_you():
 
 def test_unavailable_providers_never_report_available_and_never_search():
     reg = ProviderRegistry(FakeTransport(), McpConfig({}))  # no MCP servers pinned
-    for pid in ("google", "bing", "yahoo", "duckduckgo", "exa", "tavily", "parallel", "firecrawl", "xai", "openai"):
+    for pid in ("google", "bing", "yahoo", "duckduckgo", "exa", "tavily", "parallel", "firecrawl", "xai", "openai"):  # nothing pinned
         assert not reg.is_executable(pid)
         view = reg.status(pid, ConnectionState(has_credential=True, last_test_ok=True))  # even a "passing" test cannot fake it
         assert view.status != ProviderStatus.AVAILABLE and view.detail
@@ -136,11 +136,7 @@ def test_unavailable_providers_never_report_available_and_never_search():
             run(reg.get(pid).search(SearchRequest(query="q"), KEY))
         assert e.value.kind == ErrorKind.UNSUPPORTED
         assert reg.get(pid).info.capabilities == frozenset()  # advertises nothing it cannot do
-    assert reg.status("google", ConnectionState()).status == ProviderStatus.INTEGRATION_RESTRICTED
-    assert reg.status("bing", ConnectionState()).status == ProviderStatus.INTEGRATION_RESTRICTED
-    assert reg.status("yahoo", ConnectionState()).status == ProviderStatus.PARTNER_INTEGRATION_REQUIRED
-    assert reg.status("duckduckgo", ConnectionState()).status == ProviderStatus.LIMITED_CAPABILITY
-    for pid in ("exa", "parallel", "firecrawl"):
+    for pid in ("google", "bing", "yahoo", "duckduckgo", "exa", "parallel", "firecrawl"):
         assert reg.status(pid, ConnectionState()).status == ProviderStatus.NOT_CONFIGURED
     for pid in ("xai", "openai"):
         assert reg.status(pid, ConnectionState()).status == ProviderStatus.COMING_SOON
@@ -148,7 +144,7 @@ def test_unavailable_providers_never_report_available_and_never_search():
 
 def test_available_requires_credential_and_successful_test():
     from omnisearch.domain.models import ErrorKind as K
-    reg = ProviderRegistry(FakeTransport(), McpConfig({}))
+    reg = RestRegistry(FakeTransport(), McpConfig({}))
     s = reg.status
     assert s("brave", ConnectionState()).status == ProviderStatus.API_KEY_REQUIRED
     assert s("brave", ConnectionState(has_credential=True)).status == ProviderStatus.API_KEY_REQUIRED  # saved, untested

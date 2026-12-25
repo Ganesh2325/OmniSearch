@@ -10,11 +10,11 @@ import pytest
 from omnisearch.mcp.config import McpConfig, McpServerConfig
 from omnisearch.orchestration.executor import ExecutorConfig
 from omnisearch.orchestration.retry import RetryPolicy
-from omnisearch.providers.brave.adapter import BraveAdapter
 from omnisearch.telemetry import Telemetry
 from omnisearch.web.server import serve
 from tests.conftest import FakeTransport, json_response, load_fixture
 from tests.mcp_fakes import FakeMcpServer, search_tool, text_result
+from tests.rest_brave import BraveAdapter
 
 EXA, PAR, FIRE = "https://mcp.exa.test/mcp", "https://mcp.parallel.test/mcp", "https://mcp.firecrawl.test/mcp"
 KV_EXA = "Title: Exa one\nURL: https://shared.example/a\nText: exa snippet\n\nTitle: Exa two\nURL: https://exa-only.example/b\n"
@@ -37,6 +37,7 @@ class Rig:
         self.telemetry = Telemetry(":memory:")
         self.httpd = serve("127.0.0.1", 0, env=env if env is not None else {}, mcp_config=cfg, transport=self.transport, telemetry=self.telemetry,
                            executor_config=ExecutorConfig(timeout_per_provider=5, retry=RetryPolicy(max_attempts=3, base_delay=0, max_delay=0)))
+        self.httpd.app.registry._adapters["brave"] = BraveAdapter(self.transport)  # plain-HTTP fixture
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.port = self.httpd.server_address[1]
 

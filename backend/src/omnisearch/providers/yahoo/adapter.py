@@ -1,6 +1,8 @@
-"""Yahoo Search through the MCP server pinned in config/mcp_servers.json (chosen by the project owner)."""
+"""Yahoo Search through SerpApi's MCP server, as set in config/mcp_servers.json (chosen by the project owner).
 
-from omnisearch.domain.models import ProviderCategory, ProviderStatus
+SerpApi is a third party that collects these results from the engine's public pages."""
+
+from omnisearch.domain.models import Capability, ProviderCategory, ProviderStatus
 from omnisearch.mcp.adapter import McpSearchAdapter
 from omnisearch.providers.base import ProviderInfo
 
@@ -10,11 +12,6 @@ class YahooAdapter(McpSearchAdapter):
     base_info = ProviderInfo(
         id="yahoo", name="Yahoo Search", category=ProviderCategory.TRADITIONAL,
         description="Yahoo web search results.",
-        capabilities=frozenset(),
-        docs_url="https://seoapi.com/yahooslurp/",
-        default_status=ProviderStatus.PARTNER_INTEGRATION_REQUIRED,
-        status_reason="No MCP server is pinned for Yahoo Search, or it is disabled in config/mcp_servers.json.",
-        setup_note=(
-            "seoapi.com describes this API as a checker for the IP addresses of Yahoo's web crawler, not web search. A query is sent only if the server lists a search tool; run Test connection to see."
-        ),
+        capabilities=frozenset({Capability.RAW_WEB_RESULTS}), docs_url="https://serpapi.com/",
+        default_status=ProviderStatus.NOT_VERIFIED, max_results_limit=20,
     )

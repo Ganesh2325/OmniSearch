@@ -10,10 +10,9 @@ from omnisearch.orchestration.executor import ExecutorConfig, SearchExecutor
 from omnisearch.orchestration.quota import QuotaExceeded, QuotaManager, QuotaPolicy
 from omnisearch.orchestration.retry import RetryPolicy, with_retries
 from omnisearch.providers.base import Credential
-from omnisearch.providers.brave.adapter import BraveAdapter
-from omnisearch.providers.registry import ProviderRegistry
 from tests.conftest import FakeTransport, json_response, load_fixture, run
 from tests.mcp_fakes import FakeMcpServer, text_result
+from tests.rest_brave import BraveAdapter, RestRegistry
 
 CREDS = {"brave": Credential("brave-key-12345678"), "tavily": Credential("tavily-key-12345678")}
 REQ = SearchRequest(query="multi agent frameworks")
@@ -26,7 +25,7 @@ async def _nosleep(_):
 
 def make(routes, mcp=None, **kw):
     t = FakeTransport(routes)
-    return SearchExecutor(ProviderRegistry(t, McpConfig({**SECOND_CFG, **(mcp or {})})), config=kw.pop("config", NO_SLEEP_CFG), sleep=_nosleep, **kw), t
+    return SearchExecutor(RestRegistry(t, McpConfig({**SECOND_CFG, **(mcp or {})})), config=kw.pop("config", NO_SLEEP_CFG), sleep=_nosleep, **kw), t
 
 
 BRAVE_OK = json_response(load_fixture("brave_web.sample.json"))
@@ -72,8 +71,8 @@ def test_missing_key_is_skipped_not_called():
 
 def test_restricted_provider_is_skipped_with_reason():
     ex, t = make({})
-    resp = run(ex.execute("bing", REQ, Credential("anything-12345")))
-    assert resp.status == ExecutionStatus.SKIPPED and "retired" in resp.error_message and t.requests == []
+    resp = run(ex.execute("xai", REQ, Credential("anything-12345")))
+    assert resp.status == ExecutionStatus.SKIPPED and "not implemented yet" in resp.error_message and t.requests == []
 
 
 def test_unknown_provider():

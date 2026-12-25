@@ -8,9 +8,9 @@ import pytest
 
 from omnisearch.domain.models import ErrorKind, ProviderError, SearchRequest
 from omnisearch.providers.base import Credential, HttpRequest
-from omnisearch.providers.brave.adapter import BraveAdapter
 from omnisearch.providers.transport import UrllibTransport
 from tests.conftest import run
+from tests.rest_brave import BraveAdapter
 
 SEEN = []
 

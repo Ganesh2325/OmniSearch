@@ -40,10 +40,19 @@ def load_keys(paths: list[Path] | None = None) -> dict[str, str]:
     return out
 
 
+def key_from_input(value: str) -> str:
+    """Accept a bare key, or a connection URL with the key in its path such as ``https://host/<key>/mcp``."""
+    value = value.strip()
+    match = re.fullmatch(r"https://[^/\s]+/([A-Za-z0-9_-]{16,})/(?:v\d+/)?mcp/?", value)
+    return match.group(1) if match else value
+
+
 def save_key(name: str, value: str, path: Path | None = None) -> Path:
     if not _NAME.match(name):
         raise ValueError("not a key variable name")
-    value = value.strip()
+    value = key_from_input(value)
+    if "://" in value:
+        raise ValueError("That is a web address without a key in it")
     if not value or not value.isprintable() or any(c.isspace() for c in value):  # Ctrl+V can arrive as a control character
         raise ValueError("The key is empty or has spaces or control characters. Paste it with a right-click and try again")
     path = path or env_paths()[-1]

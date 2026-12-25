@@ -18,13 +18,19 @@ cat > "$WORK/mcp.json" <<EOF
   "parallel": {"url": "http://127.0.0.1:$MCP_PORT/parallel", "keyless": true, "search_tools": ["web_search"]},
   "firecrawl": {"url": "http://127.0.0.1:$MCP_PORT/firecrawl", "keyless": true, "search_tools": ["firecrawl_search"]},
   "tavily": {"url": "http://127.0.0.1:$MCP_PORT/tavily", "keyless": true, "search_tools": ["tavily_search"]},
-  "you": {"url": "http://127.0.0.1:$MCP_PORT/you", "keyless": true, "search_tools": ["you-search"]}
+  "you": {"url": "http://127.0.0.1:$MCP_PORT/you", "keyless": true, "search_tools": ["you-search"]},
+  "google": {"url": "http://127.0.0.1:$MCP_PORT/serp", "key_env": "OMNISEARCH_KEY_SERPAPI", "search_tools": ["search"], "third_party": true, "metered": true, "serp": {"engines": ["google"], "query_param": "q"}},
+  "bing": {"url": "http://127.0.0.1:$MCP_PORT/serp", "key_env": "OMNISEARCH_KEY_SERPAPI", "search_tools": ["search"], "third_party": true, "metered": true, "serp": {"engines": ["bing"], "query_param": "q"}},
+  "yahoo": {"url": "http://127.0.0.1:$MCP_PORT/serp", "key_env": "OMNISEARCH_KEY_SERPAPI", "search_tools": ["search"], "third_party": true, "metered": true, "serp": {"engines": ["yahoo"], "query_param": "p"}},
+  "duckduckgo": {"url": "http://127.0.0.1:$MCP_PORT/serp", "key_env": "OMNISEARCH_KEY_SERPAPI", "search_tools": ["search"], "third_party": true, "metered": true, "serp": {"engines": ["duckduckgo"], "query_param": "q"}},
+  "brave": {"url": "http://127.0.0.1:$MCP_PORT/serp", "key_env": "OMNISEARCH_KEY_SERPAPI", "search_tools": ["search"], "third_party": true, "metered": true, "serp": {"engines": ["brave"], "query_param": "q"}}
 }}
 EOF
 
 python3 -m tests.e2e.fake_mcp_http "$MCP_PORT" > "$WORK/mcp.log" 2>&1 &
 MCP_PID=$!
 env -u OMNISEARCH_KEY_BRAVE -u OMNISEARCH_KEY_JOJAPI -u OMNISEARCH_KEY_TAVILY -u OMNISEARCH_KEY_EXA -u OMNISEARCH_KEY_PARALLEL -u OMNISEARCH_KEY_FIRECRAWL \
+  OMNISEARCH_KEY_SERPAPI=e2e-serp-not-a-real-key \
   OMNISEARCH_MCP_CONFIG="$WORK/mcp.json" OMNISEARCH_ALLOW_LOOPBACK_MCP=1 OMNISEARCH_DB="$WORK/telemetry.sqlite3" \
   python3 -m omnisearch.web --port "$PORT" > "$WORK/console.log" 2>&1 &
 SRV=$!

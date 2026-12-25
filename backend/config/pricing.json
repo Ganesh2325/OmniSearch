@@ -108,6 +108,66 @@
       "last_verified": "2026-12-25",
       "pricing_type": "manually_configured",
       "notes": "$5 per 1,000 calls as reported by a third party citing You.com's docs. Confirm on your You.com account; free credits are not modelled."
+    },
+    {
+      "provider": "google",
+      "product": "google_mcp_keyed",
+      "billing_unit": "request",
+      "unit_price": "0.025",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://serpapi.com/pricing",
+      "last_verified": "2026-12-26",
+      "pricing_type": "manually_configured",
+      "notes": "SerpApi Starter list price ($25 per 1,000) from third-party summaries. The free plan gives 250 searches a month at no charge."
+    },
+    {
+      "provider": "bing",
+      "product": "bing_mcp_keyed",
+      "billing_unit": "request",
+      "unit_price": "0.025",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://serpapi.com/pricing",
+      "last_verified": "2026-12-26",
+      "pricing_type": "manually_configured",
+      "notes": "SerpApi Starter list price ($25 per 1,000) from third-party summaries. The free plan gives 250 searches a month at no charge."
+    },
+    {
+      "provider": "yahoo",
+      "product": "yahoo_mcp_keyed",
+      "billing_unit": "request",
+      "unit_price": "0.025",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://serpapi.com/pricing",
+      "last_verified": "2026-12-26",
+      "pricing_type": "manually_configured",
+      "notes": "SerpApi Starter list price ($25 per 1,000) from third-party summaries. The free plan gives 250 searches a month at no charge."
+    },
+    {
+      "provider": "duckduckgo",
+      "product": "duckduckgo_mcp_keyed",
+      "billing_unit": "request",
+      "unit_price": "0.025",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://serpapi.com/pricing",
+      "last_verified": "2026-12-26",
+      "pricing_type": "manually_configured",
+      "notes": "SerpApi Starter list price ($25 per 1,000) from third-party summaries. The free plan gives 250 searches a month at no charge."
+    },
+    {
+      "provider": "brave",
+      "product": "brave_mcp_keyed",
+      "billing_unit": "request",
+      "unit_price": "0.025",
+      "currency": "USD",
+      "effective_date": "2026-01-01",
+      "source_url": "https://serpapi.com/pricing",
+      "last_verified": "2026-12-26",
+      "pricing_type": "manually_configured",
+      "notes": "SerpApi Starter list price ($25 per 1,000) from third-party summaries. The free plan gives 250 searches a month at no charge."
     }
   ],
   "fx": {

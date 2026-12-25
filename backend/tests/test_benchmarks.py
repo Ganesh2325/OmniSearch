@@ -10,10 +10,9 @@ from omnisearch.mcp.config import McpConfig, McpServerConfig
 from omnisearch.orchestration.executor import ExecutorConfig, SearchExecutor
 from omnisearch.orchestration.retry import RetryPolicy
 from omnisearch.providers.base import Credential
-from omnisearch.providers.brave.adapter import BraveAdapter
-from omnisearch.providers.registry import ProviderRegistry
 from tests.conftest import FakeTransport, json_response
 from tests.mcp_fakes import FakeMcpServer, text_result
+from tests.rest_brave import BraveAdapter, RestRegistry
 
 J = {"a": 3, "b": 2, "c": 1, "d": 0, "e": 2}
 
@@ -97,7 +96,7 @@ def test_runner_uses_identical_queries_and_excludes_queries_a_provider_failed():
 
     server = FakeMcpServer(handlers={"web_search": tavily})
     t = FakeTransport({BraveAdapter.base_url: brave, SECOND: server})
-    ex = SearchExecutor(ProviderRegistry(t, McpConfig({"tavily": McpServerConfig(id="tavily", url=SECOND, keyless=True, search_tools=("web_search",))})), config=ExecutorConfig(timeout_per_provider=2, retry=RetryPolicy(max_attempts=1)))
+    ex = SearchExecutor(RestRegistry(t, McpConfig({"tavily": McpServerConfig(id="tavily", url=SECOND, keyless=True, search_tools=("web_search",))})), config=ExecutorConfig(timeout_per_provider=2, retry=RetryPolicy(max_attempts=1)))
     creds = {"brave": Credential("brave-key-12345678"), "tavily": Credential("exa-key-12345678")}
     result = asyncio.run(run_benchmark(_dataset(), ["brave", "tavily"], ex, creds))
 

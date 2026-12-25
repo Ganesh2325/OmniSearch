@@ -70,11 +70,18 @@ def make_servers() -> dict[str, FakeMcpServer]:
             time.sleep(4)
         return text_result(PARALLEL_TEXT)
 
+    def serp(args):
+        engine = args["params"]["engine"]
+        return text_result(json.dumps({"organic_results": [
+            {"position": 1, "title": f"{engine} listing", "link": f"https://{engine}.example.net/a", "snippet": "A listing."}]}))
+
     return {
         "/exa": FakeMcpServer(handlers={"web_search_exa": exa}, tools=[search_tool("web_search_exa")], server_name="fake-exa"),
         "/parallel": FakeMcpServer(handlers={"web_search": parallel}, sse=True, server_name="fake-parallel"),
         "/firecrawl": FakeMcpServer(tools=[search_tool("firecrawl_search")], handlers={"firecrawl_search": lambda a: text_result("No results found.")},
                                     server_name="fake-firecrawl"),
+        "/serp": FakeMcpServer(server_name="fake-serpapi", handlers={"search": serp},
+                               tools=[{"name": "search", "inputSchema": {"type": "object", "properties": {"params": {"type": "object"}, "mode": {"type": "string"}}}}]),
         "/you": FakeMcpServer(tools=[search_tool("you-search", limit_prop="count")], server_name="fake-you", handlers={
             "you-search": lambda a: text_result(json.dumps({"results": {"web": [{"url": "https://you.example.net/a", "title": "You result", "snippets": ["text"]}]}}))}),
         "/tavily": FakeMcpServer(tools=[search_tool("tavily_search")], handlers={"tavily_search": tavily}, server_name="fake-tavily"),

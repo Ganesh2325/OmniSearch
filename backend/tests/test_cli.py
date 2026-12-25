@@ -16,7 +16,7 @@ def test_providers_command_reports_honest_status(capsys, monkeypatch):
             monkeypatch.delenv(k)
     assert cli.main(["providers"]) == 0
     out = capsys.readouterr().out
-    assert "bing" in out and "integration_restricted" in out and "retired" in out
+    assert "xai" in out and "coming_soon" in out and "not implemented yet" in out
     assert "brave" in out and "api_key_required" in out
     assert " available " not in out  # nothing can be "available" without a tested key
 

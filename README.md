@@ -6,8 +6,11 @@ A unified search workspace: pick a search provider in the composer, run a query,
 
 | Engine | State |
 |---|---|
-| Exa, Tavily, Parallel, Firecrawl, You.com | Searched through their hosted MCP servers. **No API key needed** (free, rate limited). Your own keys are optional. Not yet verified against the live servers from the build sandbox. |
-| Google, DuckDuckGo, Yahoo, Brave, Bing, xAI, OpenAI | Shown as **Coming soon** |
+| Google, Bing, Yahoo, DuckDuckGo, Brave | Through [SerpApi's MCP server](https://github.com/serpapi/serpapi-mcp). Need your SerpApi key (one for all five). |
+| Exa, Tavily, Parallel, Firecrawl, You.com | Through their own MCP servers. Free, rate limited, without a key. Your own keys are optional. |
+| xAI, OpenAI | **Coming soon** |
+
+None has been run against the live servers from the build sandbox.
 
 - **One engine** or **Compare engines:** the same query goes to every ticked engine at once, each panel filling as it answers.
 - **Layout:** equal-sized panels that wrap onto new rows, each scrolling on its own, so any number of engines fits.
@@ -35,17 +38,22 @@ $env:PYTHONPATH="src"
 python -m omnisearch.web
 ```
 
-## Your API keys (optional)
+## Your API keys
 
 This repository is **public**. Never paste a key into a file that git tracks, an issue or a chat. Save keys with:
 
 ```bash
 cd backend                       # PowerShell: $env:PYTHONPATH="src" then use python
+PYTHONPATH=src python3 -m omnisearch.cli set-key serpapi      # Google, Bing, Yahoo, DuckDuckGo, Brave
 PYTHONPATH=src python3 -m omnisearch.cli set-key firecrawl
 PYTHONPATH=src python3 -m omnisearch.cli set-key you
 ```
 
 Input is hidden. Keys go to `.env` in the repository root, which git ignores, and are read by the server only. The browser never receives them. A test fails if a key-shaped string is committed. If a key has been shared anywhere, revoke it and create a new one.
+
+## SerpApi usage
+
+SerpApi's free plan is 250 searches a month. Each of the five engines uses one search per query, so a comparison with all five ticked uses 5, and *Find more results* uses 4. Untick engines you do not need. SerpApi is a third party that collects results from the engines' public pages; check that its terms suit your use.
 
 ## Engine status
 
@@ -75,7 +83,7 @@ cd backend
 python3 -m pytest tests -q              # no network
 ruff check src tests
 python3 -m mypy src --ignore-missing-imports
-tests/e2e/run_ui_check.sh               # 49 browser checks against a loopback MCP server (needs Chromium + agent-browser)
+tests/e2e/run_ui_check.sh               # 58 browser checks against a loopback MCP server (needs Chromium + agent-browser)
 ```
 
 ## Documents

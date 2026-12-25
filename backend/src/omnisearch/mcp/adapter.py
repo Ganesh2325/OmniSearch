@@ -25,6 +25,7 @@ from omnisearch.domain.models import (
     SearchRequest,
     Usage,
 )
+from omnisearch.mcp import serp
 from omnisearch.mcp.client import McpClient, ToolInfo
 from omnisearch.mcp.config import McpConfig, McpServerConfig
 from omnisearch.mcp.parse import classify_message, parse_tool_result, raw_output, tool_error_text
@@ -268,27 +269,30 @@ class McpSearchAdapter(ProviderAdapter):
         if credential is None and not self._config.keyless:
             raise ProviderError(ErrorKind.NOT_CONFIGURED, f"{self.info.name} needs an API key ({self.key_variable})", retryable=False)
         self.validate(request)
-        client = self._client(credential)
-        sent = False  # once the tool call is sent, a metered service may bill it
-        try:
-            tools = await client.ensure_ready()
-            tool = self._pick_tool(tools)
-            args = build_arguments(tool, request.query.strip(), request.max_results, self._config.fixed_args, request.freshness)
-            started = time.perf_counter()
-            sent = True
-            result = await asyncio.wait_for(client.call_tool(tool.name, args), timeout=timeout or self.default_timeout)
-            latency_ms = int((time.perf_counter() - started) * 1000)
-        except ProviderError as exc:
-            exc.reached_provider = sent and exc.kind == ErrorKind.TIMEOUT  # type: ignore[attr-defined]
-            if exc.kind in (ErrorKind.AUTH, ErrorKind.UPSTREAM, ErrorKind.NETWORK, ErrorKind.TIMEOUT):
-                self._discard(client)  # next attempt starts a fresh session
-            raise
-        except TimeoutError as exc:
-            self._discard(client)
-            timed_out = ProviderError(ErrorKind.TIMEOUT, f"{self.info.name} timed out")
-            timed_out.reached_provider = sent  # type: ignore[attr-defined]
-            raise timed_out from exc
+        call = self._call_serp if self._config.serp else self._call_tool
+        results, tool_name, latency_ms, client, dated = await call(request, credential, timeout)
+        if Capability.RAW_WEB_RESULTS not in self.info.capabilities:
+            self.info = dataclasses.replace(self.info, capabilities=self.info.capabilities | {Capability.RAW_WEB_RESULTS})
+        usage = Usage(requests=1, billing_unit_hint=self._billing_hint(credential))
+        return ProviderResponse(
+            provider=self.id, query=request.query, response_type=ResponseType.RAW_SEARCH_RESULTS, results=results,
+            usage=usage, metrics=Metrics(latency_ms=latency_ms, result_count=len(results)), status=ExecutionStatus.SUCCESS,
+            provider_data={"transport": "mcp", "mcp_tool": tool_name, "mcp_server": (client.server_info or {}).get("name"),
+                           "mcp_host": self._host(), "mcp_handshake_ms": client.handshake_ms, "keyless": credential is None,
+                           "third_party": self._config.third_party,
+                           "date_filter": None if not request.freshness else ("server" if dated else "local")},
+        )
 
+    async def _call_tool(self, request: SearchRequest, credential: Credential | None, timeout: float | None):
+        """A server with its own search tool: fill what it declares and read its reply."""
+        holder: dict[str, Any] = {}
+
+        def arguments(tool: ToolInfo) -> dict[str, Any]:
+            holder["tool"] = tool.name
+            holder["dated"] = bool(date_filter_args(_properties(tool.input_schema), request.freshness))
+            return build_arguments(tool, request.query.strip(), request.max_results, self._config.fixed_args, request.freshness)
+
+        result, latency_ms, client = await self._invoke(credential, timeout, arguments)
         failure = tool_error_text(result)
         if failure:
             kind = classify_message(failure)
@@ -299,17 +303,53 @@ class McpSearchAdapter(ProviderAdapter):
             exc.raw = getattr(exc, "raw", raw_output(result))  # type: ignore[attr-defined]
             exc.reached_provider = exc.kind == ErrorKind.PARSE  # type: ignore[attr-defined]
             raise
-        if Capability.RAW_WEB_RESULTS not in self.info.capabilities:
-            self.info = dataclasses.replace(self.info, capabilities=self.info.capabilities | {Capability.RAW_WEB_RESULTS})
-        usage = Usage(requests=1, billing_unit_hint=self._billing_hint(credential))
-        return ProviderResponse(
-            provider=self.id, query=request.query, response_type=ResponseType.RAW_SEARCH_RESULTS, results=results,
-            usage=usage, metrics=Metrics(latency_ms=latency_ms, result_count=len(results)), status=ExecutionStatus.SUCCESS,
-            provider_data={"transport": "mcp", "mcp_tool": tool.name, "mcp_server": (client.server_info or {}).get("name"),
-                           "mcp_host": self._host(), "mcp_handshake_ms": client.handshake_ms, "keyless": credential is None,
-                           "third_party": self._config.third_party,
-                           "date_filter": None if not request.freshness else ("server" if date_filter_args(_properties(tool.input_schema), request.freshness) else "local")},
-        )
+        return results, holder["tool"], latency_ms, client, holder["dated"]
+
+    async def _call_serp(self, request: SearchRequest, credential: Credential | None, timeout: float | None):
+        """SerpApi: try the configured engine name(s); an unknown name is rejected before it costs a search."""
+        engines = list(self._config.serp.get("engines") or [self.id])
+        for index, engine in enumerate(engines):
+            holder: dict[str, Any] = {}
+
+            def arguments(tool: ToolInfo, engine: str = engine, holder: dict[str, Any] = holder) -> dict[str, Any]:
+                holder["tool"] = tool.name
+                props = tool.input_schema.get("properties") or {}
+                return serp.build_arguments(props, self._config.serp, engine, request.query.strip(), request.freshness)
+
+            result, latency_ms, client = await self._invoke(credential, timeout, arguments)
+            try:
+                results = serp.parse_result(result, request.max_results)
+            except ProviderError as exc:
+                if serp.is_unknown_engine(exc) and index + 1 < len(engines):
+                    continue
+                exc.reached_provider = exc.kind == ErrorKind.PARSE  # type: ignore[attr-defined]
+                raise
+            dated = bool(request.freshness and request.freshness in (self._config.serp.get("date_values") or {}))
+            return results, holder["tool"], latency_ms, client, dated
+        raise ProviderError(ErrorKind.UNSUPPORTED, f"{self.info.name}: no engine is configured", retryable=False)
+
+    async def _invoke(self, credential: Credential | None, timeout: float | None, arguments):
+        """Pick the search tool and call it once, with session cleanup on failure."""
+        client = self._client(credential)
+        sent = False  # once the tool call is sent, a metered service may bill it
+        try:
+            tools = await client.ensure_ready()
+            tool = self._pick_tool(tools)
+            args = arguments(tool)
+            started = time.perf_counter()
+            sent = True
+            result = await asyncio.wait_for(client.call_tool(tool.name, args), timeout=timeout or self.default_timeout)
+            return result, int((time.perf_counter() - started) * 1000), client
+        except ProviderError as exc:
+            exc.reached_provider = sent and exc.kind == ErrorKind.TIMEOUT  # type: ignore[attr-defined]
+            if exc.kind in (ErrorKind.AUTH, ErrorKind.UPSTREAM, ErrorKind.NETWORK, ErrorKind.TIMEOUT):
+                self._discard(client)  # next attempt starts a fresh session
+            raise
+        except TimeoutError as exc:
+            self._discard(client)
+            timed_out = ProviderError(ErrorKind.TIMEOUT, f"{self.info.name} timed out")
+            timed_out.reached_provider = sent  # type: ignore[attr-defined]
+            raise timed_out from exc
 
     def _billing_hint(self, credential: Credential | None) -> str | None:
         """Keyless use is the provider's free tier. With a key the account is billed by the provider and the MCP

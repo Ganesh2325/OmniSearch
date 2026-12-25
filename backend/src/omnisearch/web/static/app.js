@@ -243,7 +243,7 @@ function closeList() {
 }
 
 function renderPrivacy(p) {
-  $("privacy").textContent = p ? "Your query is sent to " + p.name + "." : "";
+  $("privacy").textContent = p ? "Your search is sent to an external search service." : "";
 }
 
 function renderSelection() {

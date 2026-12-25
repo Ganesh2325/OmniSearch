@@ -143,10 +143,13 @@ async def _run(args: argparse.Namespace) -> int:
         return await _run_mcp(args, registry, creds)
 
     if args.cmd == "set-key":
-        info = registry.get(args.provider).info
-        name = info.key_env or f"OMNISEARCH_KEY_{info.id.upper()}"
+        if args.provider == "serpapi":  # one key for Google, Bing, Yahoo, DuckDuckGo and Brave
+            name, label = "OMNISEARCH_KEY_SERPAPI", "SerpApi"
+        else:
+            info = registry.get(args.provider).info
+            name, label = info.key_env or f"OMNISEARCH_KEY_{info.id.upper()}", info.name
         try:
-            path = save_key(name, getpass.getpass(f"Paste the {info.name} API key (it will not be shown): "))
+            path = save_key(name, getpass.getpass(f"Paste the {label} API key or connection URL (it will not be shown): "))
         except ValueError as exc:
             print(f"Not saved: {exc}")
             return 1
@@ -280,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--product", required=True)
     e.add_argument("--requests", type=int)
     sk = sub.add_parser("set-key", help="save an API key to the local .env file without showing it")
-    sk.add_argument("provider", choices=ProviderRegistry(UrllibTransport()).ids())
+    sk.add_argument("provider", choices=[*ProviderRegistry(UrllibTransport()).ids(), "serpapi"])
     fl = sub.add_parser("fetch-logo", help="download a provider's own icon from its website")
     fl.add_argument("provider", choices=sorted(BRAND_SITES))
     m = sub.add_parser("mcp", help="work with MCP servers and the official registry")

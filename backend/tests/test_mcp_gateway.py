@@ -2,7 +2,6 @@
 gateway's documented behaviour (stateless, tools listed without a key, calls need one). Tool names are hypothetical."""
 
 import json
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -11,7 +10,7 @@ from omnisearch import cli
 from omnisearch.domain.models import ErrorKind, ExecutionStatus, ProviderError, ProviderStatus, SearchRequest
 from omnisearch.mcp.adapter import build_arguments, select_tool
 from omnisearch.mcp.client import ToolInfo
-from omnisearch.mcp.config import McpConfig, McpConfigError
+from omnisearch.mcp.config import AuthConfig, McpConfig, McpConfigError, McpServerConfig
 from omnisearch.mcp.parse import parse_tool_result
 from omnisearch.orchestration.executor import ExecutorConfig, SearchExecutor
 from omnisearch.orchestration.retry import RetryPolicy
@@ -19,6 +18,22 @@ from omnisearch.providers.base import Credential
 from omnisearch.providers.registry import ConnectionState, ProviderRegistry
 from tests.conftest import FakeTransport, run
 from tests.mcp_fakes import FakeMcpServer, search_tool, text_result
+
+
+# The gateway and Yahoo setups below were shipped earlier; they are still supported through configuration.
+def _old_entry(url, **kw):
+    base = dict(auth=AuthConfig(), json_only=True, verify_by_search=True, third_party=True, timeout_s=30, key_env="OMNISEARCH_KEY_JOJAPI",
+                auto_select="single_query_tool", metered=True, keyless=False)
+    return McpServerConfig(url=url, **{**base, **kw})
+
+
+def legacy_config():
+    return McpConfig({
+        "google": _old_entry("https://mcp.jojapi.com/googlesearch-api", id="google"),
+        "duckduckgo": _old_entry("https://mcp.jojapi.com/duckduckgo", id="duckduckgo"),
+        "yahoo": _old_entry("https://yahooslurp.seoapi.com/mcp", id="yahoo", keyless=True, metered=False, key_env=None, auto_select="search_named_only"),
+    })
+
 
 SHIPPED = Path(__file__).resolve().parents[1] / "config" / "mcp_servers.json"
 G, D, Y = "https://mcp.jojapi.com/googlesearch-api", "https://mcp.jojapi.com/duckduckgo", "https://yahooslurp.seoapi.com/mcp"
@@ -32,15 +47,8 @@ def gateway(tools=None, handler=None, **kw):
     return FakeMcpServer(tools=tools, handlers=handlers, stateless=True, key_for_calls=KEY.reveal(), **kw)
 
 
-def shipped_with_yahoo_enabled():
-    """Yahoo ships disabled; these tests check what happens if someone turns the supplied server back on."""
-    cfg = McpConfig.load(SHIPPED)
-    cfg._servers["yahoo"] = replace(cfg.get("yahoo"), enabled=True)
-    return cfg
-
-
 def setup(routes):
-    reg = ProviderRegistry(FakeTransport(routes), shipped_with_yahoo_enabled())
+    reg = ProviderRegistry(FakeTransport(routes), legacy_config())
     ex = SearchExecutor(reg, config=ExecutorConfig(timeout_per_provider=2, retry=RetryPolicy(max_attempts=3, base_delay=0, max_delay=0)))
     return reg, ex
 
@@ -105,7 +113,6 @@ def test_yahoo_ip_checker_never_receives_the_query():
     assert resp.status == ExecutionStatus.SKIPPED and resp.error_kind == ErrorKind.NO_SEARCH_TOOL and "check_ip" in resp.error_message
     assert server.calls == [] and "very private question" not in json.dumps([r.json_body for r in server.requests])
     assert reg.status("yahoo", ConnectionState(False, False, ErrorKind.NO_SEARCH_TOOL)).status == ProviderStatus.LIMITED_CAPABILITY
-    assert reg.get("yahoo").info.capabilities == frozenset()
 
 
 def test_yahoo_would_work_if_the_server_really_had_a_search_tool():
@@ -170,7 +177,8 @@ def test_config_cannot_send_arbitrary_environment_variables(tmp_path):
 
 def test_set_tool_updates_the_pin_and_keeps_its_safety_flags(tmp_path, monkeypatch):
     p = tmp_path / "m.json"
-    p.write_text(SHIPPED.read_text())
+    p.write_text(json.dumps({"servers": {"google": {"url": "https://mcp.jojapi.com/googlesearch-api", "key_env": "OMNISEARCH_KEY_JOJAPI",
+                                                    "json_only": True, "metered": True, "third_party": True, "timeout_s": 30}}}))
     monkeypatch.setattr("omnisearch.mcp.config.DEFAULT_CONFIG", p)
     assert cli.main(["mcp", "set-tool", "google", "search_v2"]) == 0
     s = McpConfig.load(p).get("google")

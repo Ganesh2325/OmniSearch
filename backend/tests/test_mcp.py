@@ -344,12 +344,10 @@ def test_shipped_config_is_valid_and_honest():
         s = cfg.get(sid)
         assert s.configured and s.keyless and s.url.startswith("https://") and s.search_tools and s.source
         assert s.verified_on is None  # nothing is claimed as verified until checked against a live server
-    for sid in ("google", "duckduckgo"):
+    for sid in ("google", "bing", "yahoo", "duckduckgo", "brave"):
         s = cfg.get(sid)
-        assert s.url.startswith("https://mcp.jojapi.com/") and s.key_env == "OMNISEARCH_KEY_JOJAPI" and not s.keyless
-        assert s.third_party and s.metered and s.json_only and s.verify_by_search and s.verified_on is None
-    y = cfg.get("yahoo")
-    assert not y.configured and y.url == "https://yahooslurp.seoapi.com/mcp" and y.auto_select == "search_named_only" and y.third_party and y.verified_on is None
+        assert s.url == "https://mcp.serpapi.com/mcp" and s.key_env == "OMNISEARCH_KEY_SERPAPI" and not s.keyless  # no key in the URL
+        assert s.auth.header == "Authorization" and s.search_tools == ("search",) and s.serp["engines"] and s.metered and s.third_party and s.verified_on is None
 
 
 def test_pin_round_trip_writes_atomically(tmp_path):

@@ -126,7 +126,7 @@ function setMode(mode) {
   $("selector-wrap").hidden = mode !== "single";
   $("engine-picks").hidden = mode !== "compare";
   $("go").textContent = mode === "compare" ? "Compare" : "Search";
-  if (mode === "compare") $("privacy").textContent = "Your query is sent to every engine you tick.";
+  if (mode === "compare") $("privacy").textContent = "Your search is sent to external search services.";
   else renderPrivacy(byId(state.selected));
 }
 
