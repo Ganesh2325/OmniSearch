@@ -49,6 +49,8 @@ PYTHONPATH=src python3 -m omnisearch.cli set-key firecrawl
 PYTHONPATH=src python3 -m omnisearch.cli set-key you
 ```
 
+If no SerpApi key is found when the console starts, it asks you to paste it (the key or the whole link). It also reads `SERPAPI_API_KEY`, a `.env.txt` saved by Notepad, and moves a key typed into `mcp_servers.json` or `.env.example` into `.env` so it is not committed.
+
 Input is hidden. Keys go to `.env` in the repository root, which git ignores, and are read by the server only. The browser never receives them. A test fails if a key-shaped string is committed. If a key has been shared anywhere, revoke it and create a new one.
 
 ## SerpApi usage
@@ -83,7 +85,7 @@ cd backend
 python3 -m pytest tests -q              # no network
 ruff check src tests
 python3 -m mypy src --ignore-missing-imports
-tests/e2e/run_ui_check.sh               # 58 browser checks against a loopback MCP server (needs Chromium + agent-browser)
+tests/e2e/run_ui_check.sh               # 60 browser checks against a loopback MCP server (needs Chromium + agent-browser)
 ```
 
 ## Documents

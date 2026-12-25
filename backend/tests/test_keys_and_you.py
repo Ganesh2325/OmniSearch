@@ -14,9 +14,11 @@ from omnisearch.mcp.config import McpConfig, McpServerConfig
 from omnisearch.mcp.parse import parse_tool_result
 from omnisearch.providers.base import Credential, HttpResponse
 from omnisearch.providers.registry import ProviderRegistry
-from omnisearch.security.envfile import load_keys, save_key
+from omnisearch.security.envfile import load_keys, rescue_tracked_keys, save_key
 from omnisearch.security.url_guard import UrlGuard
 from omnisearch.telemetry import Telemetry
+from omnisearch.web import server
+from omnisearch.web.about import ABOUT
 from omnisearch.web.logo import LogoError, fetch_logo, icon_extension, logo_url
 from omnisearch.web.server import ConsoleApp
 from tests.conftest import FakeTransport, run
@@ -206,3 +208,65 @@ def test_a_successful_search_is_remembered_after_restart(tmp_path):
         assert _statuses(again)["exa"] == "temporarily_unavailable"
     finally:
         again.runner.close()
+
+
+# ---------------- keys written the ways people write them ----------------
+SK = "0123456789abcdef0123456789abcdef0123456789abcdef"
+
+
+@pytest.mark.parametrize("line", [
+    f"OMNISEARCH_KEY_SERPAPI={SK}", f"SERPAPI_API_KEY={SK}", f"SERPAPI_KEY = '{SK}'", f"serpapi={SK}",
+    f"OMNISEARCH_KEY_SERPAPI=https://mcp.serpapi.com/{SK}/mcp", f"https://mcp.serpapi.com/{SK}/mcp",
+])
+def test_the_serpapi_key_is_found_however_it_was_written(tmp_path, line):
+    p = tmp_path / ".env.txt"
+    p.write_text(line + "\n")
+    assert load_keys([p]) == {"OMNISEARCH_KEY_SERPAPI": SK}
+
+
+def test_a_commented_or_unrelated_line_is_not_a_key(tmp_path):
+    p = tmp_path / ".env"
+    p.write_text(f"# SERPAPI_API_KEY={SK}\nDATABASE_URL=x\nOPENAI_API_KEY=y\n")
+    assert load_keys([p]) == {}
+
+
+def test_a_key_typed_into_a_tracked_file_is_moved_to_env(tmp_path):
+    config, example, env = tmp_path / "mcp_servers.json", tmp_path / ".env.example", tmp_path / ".env"
+    config.write_text(json.dumps({"servers": {"google": {"url": f"https://mcp.serpapi.com/{SK}/mcp"}}}))
+    example.write_text("# help\nOMNISEARCH_KEY_FIRECRAWL=fc-test-123456\nOMNISEARCH_KEY_YOU=\n")
+    notes = rescue_tracked_keys(config, example, env)
+    assert len(notes) == 2 and SK not in "".join(notes) + config.read_text()
+    assert json.loads(config.read_text())["servers"]["google"]["url"] == "https://mcp.serpapi.com/mcp"
+    assert example.read_text() == "# help\nOMNISEARCH_KEY_FIRECRAWL=\nOMNISEARCH_KEY_YOU=\n"
+    assert load_keys([env]) == {"OMNISEARCH_KEY_SERPAPI": SK, "OMNISEARCH_KEY_FIRECRAWL": "fc-test-123456"}
+    assert rescue_tracked_keys(config, example, env) == []
+
+
+def test_start_up_asks_once_for_a_missing_key_and_never_prints_it(tmp_path, monkeypatch):
+    p = tmp_path / ".env"
+    monkeypatch.setenv("OMNISEARCH_ENV_FILE", str(p))
+    monkeypatch.setattr(server, "rescue_tracked_keys", lambda: [])
+    said, asked = [], []
+    answers = iter(["two words", f"https://mcp.serpapi.com/{SK}/mcp"])
+
+    def ask(prompt):
+        asked.append(prompt)
+        return next(answers)
+
+    server.prepare_keys(True, ask, said.append)
+    assert load_keys([p]) == {"OMNISEARCH_KEY_SERPAPI": SK} and len(asked) == 2 and SK not in " ".join(said)
+    server.prepare_keys(True, ask, said.append)
+    assert len(asked) == 2  # already saved, so not asked again
+
+
+def test_start_up_without_a_terminal_only_reports_the_missing_key(monkeypatch):
+    monkeypatch.setattr(server, "rescue_tracked_keys", lambda: [])
+    said = []
+    server.prepare_keys(False, lambda prompt: pytest.fail("must not prompt"), said.append)
+    assert "Not connected" in said[0]
+
+
+def test_every_engine_has_a_description_without_connector_wording():
+    ids = ProviderRegistry(FakeTransport()).ids()
+    assert set(ABOUT) == set(ids)
+    assert not any(re.search(r"\bMCP\b|API|\bkey\b", text) for text in ABOUT.values())

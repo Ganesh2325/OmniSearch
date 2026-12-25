@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
 import json
 import os
 import re
@@ -39,7 +40,9 @@ from omnisearch.providers.registry import ConnectionState, ProviderRegistry
 from omnisearch.providers.transport import UrllibTransport
 from omnisearch.routing.intent import classify
 from omnisearch.routing.recommend import ProviderProfile, recommend
+from omnisearch.security.envfile import SERP, keys_from_mapping, load_keys, rescue_tracked_keys, save_key
 from omnisearch.telemetry import CostInfo, Telemetry
+from omnisearch.web.about import ABOUT
 from omnisearch.web.logo import logo_url
 from omnisearch.web.serialize import comparison_view, response_view
 
@@ -78,6 +81,7 @@ PUBLIC_STATUS = {
     "checking": "Checking…",
     "not_verified": "Not checked yet.",
     "coming_soon": "Coming soon.",
+    "not_connected": "Not connected yet.",
 }
 UNAVAILABLE = "Not available right now."
 
@@ -121,8 +125,7 @@ class ConsoleApp:
             before = self.tests.get(adapter.id)
             try:
                 ok, message, kind = await adapter.check_connection(self.credentials.get(adapter.id))
-                if not ok:
-                    _log(f"[{adapter.id}] start-up check failed: {message}")
+                _log(f"[{adapter.id}] ready" if ok else f"[{adapter.id}] start-up check failed: {message}")
                 if self.tests.get(adapter.id) is before and not (ok and adapter.info.verify_by_search):
                     self.tests[adapter.id] = (ok, kind)  # a real search that finished meanwhile wins
             finally:
@@ -188,11 +191,11 @@ class ConsoleApp:
                 if a.id in self.checking and status != "available":
                     status = "checking"
             else:
-                status = "coming_soon"
+                status = "not_connected" if a.executable else "coming_soon"
             out.append({
                 "id": a.id, "name": a.info.name, "category": a.info.category.value, "description": a.info.description,
                 "capabilities": sorted(c.value for c in a.info.capabilities) if usable else [],
-                "status": status, "status_detail": PUBLIC_STATUS.get(status, UNAVAILABLE), "executable": usable, "logo": logo_url(a.id),
+                "status": status, "status_detail": PUBLIC_STATUS.get(status, UNAVAILABLE), "executable": usable, "logo": logo_url(a.id), "about": ABOUT.get(a.id, ""),
             })
         return {"providers": out}
 
@@ -278,7 +281,7 @@ class ConsoleApp:
         pid = self._provider_id(body.get("provider"))
         adapter = self.registry.get(pid)
         if not self._usable(adapter):
-            return {"ok": False, "message": PUBLIC_STATUS["coming_soon"]}
+            return {"ok": False, "message": PUBLIC_STATUS["not_connected" if adapter.executable else "coming_soon"]}
         ok, message, kind = self.runner.run(adapter.check_connection(self.credentials.get(pid)))  # type: ignore[arg-type]
         if not ok:
             _log(f"[{pid}] {message}")
@@ -426,17 +429,39 @@ def serve(host: str, port: int, **app_kwargs) -> ThreadingHTTPServer:
     return httpd
 
 
+SERP_ENGINES = "Google, Bing, Yahoo, DuckDuckGo and Brave"
+
+
+def prepare_keys(interactive: bool, ask=getpass.getpass, say=print) -> None:
+    """Before start: rescue keys typed into tracked files, and ask for the SerpApi key if none is found."""
+    for note in rescue_tracked_keys():
+        say(note)
+    if SERP in {**load_keys(), **keys_from_mapping(os.environ)}:
+        return
+    if interactive:
+        for _ in range(3):
+            value = ask(f"Paste your SerpApi key or link to turn on {SERP_ENGINES} (hidden; press Enter to skip): ")
+            if not value.strip():
+                break
+            try:
+                say(f"Saved to {save_key(SERP, value)} (git ignores it). You will not be asked again.")
+                return
+            except ValueError as exc:
+                say(f"Not saved: {exc}")
+    say(f"No SerpApi key found: {SERP_ENGINES} will show 'Not connected'.")
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="omnisearch.web", description="Local OmniSearch console (real providers only)")
     p.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8000)))
     args = p.parse_args(argv)
+    prepare_keys(sys.stdin.isatty() and sys.stdout.isatty())
     httpd = serve("127.0.0.1", args.port)
     app: ConsoleApp = httpd.app  # type: ignore[attr-defined]
     app.start_checks()
-    live = [a.id for a in app.registry.all() if a.executable]
     keys = list(app.credentials)
     print(f"OmniSearch console: http://localhost:{httpd.server_address[1]}\n"
-          f"  searchable providers: {', '.join(live) or 'none'}\n  API keys found for: {', '.join(keys) or 'none (keyless MCP tiers only)'}\n"
+          f"  keys found for: {', '.join(keys) or 'none (free engines only)'}\n"
           f"  telemetry file: {app.telemetry.path}\nPress Ctrl+C to stop.", flush=True)
     try:
         httpd.serve_forever()

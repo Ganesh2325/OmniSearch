@@ -4,6 +4,7 @@
 const STATUS_LABEL = {
   available: "Available",
   checking: "Checking…",
+  not_connected: "Not connected",
   not_verified: "Not checked",
   not_configured: "Unavailable",
   api_key_required: "Unavailable",
@@ -325,27 +326,9 @@ function renderCards() {
       { class: "card" },
       h("h3", {}, logo(p), p.name, statusBadge(p)),
       h("p", {}, p.category.replaceAll("_", " ")),
-      h("p", {}, p.executable ? p.description : p.status_detail),
-      p.executable && p.status !== "available" ? h("p", { class: "status-detail" }, p.status_detail) : null,
-      h("div", { class: "caps" }, capBadges(p))
+      h("p", { class: "about" }, p.about),
+      p.executable && p.capabilities.length ? h("div", { class: "caps" }, capBadges(p)) : null
     );
-    if (p.executable) {
-      const out = h("p", { role: "status" }, "");
-      const btn = h("button", { type: "button" }, "Check now");
-      btn.onclick = async () => {
-        btn.disabled = true;
-        out.textContent = "Checking…";
-        try {
-          const r = await api("/api/providers/test", { provider: p.id });
-          out.textContent = r.message;
-          await loadProviders();
-        } catch (e) {
-          out.textContent = e.message;
-        }
-        btn.disabled = false;
-      };
-      card.append(btn, out);
-    }
     box.append(card);
   }
 }

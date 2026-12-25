@@ -89,7 +89,8 @@ def test_provider_list_is_honest_before_any_call(rig):
     by = {p["id"]: p for p in data["providers"]}
     assert "demo" not in data and len(by) == 12
     assert by["exa"]["status"] == "not_verified" and by["exa"]["executable"]
-    for pid in ("google", "duckduckgo", "yahoo", "bing", "xai", "openai", "brave", "tavily"):  # this rig pins no Tavily
+    assert by["brave"]["status"] == "not_connected" and by["brave"]["about"]  # built, but no key
+    for pid in ("google", "duckduckgo", "yahoo", "bing", "xai", "openai", "tavily"):  # this rig pins none of these
         assert by[pid]["status"] == "coming_soon" and by[pid]["capabilities"] == []
         assert not by[pid]["executable"] and by[pid]["status_detail"] == "Coming soon."
     assert all(p["status"] != "available" for p in by.values())  # nothing is Available until a real call succeeds
@@ -161,7 +162,7 @@ def test_connection_test_updates_status_and_handles_every_case(rig):
     _, bad = rig.j("POST", "/api/providers/test", {"provider": "parallel"})
     assert bad["ok"] is False and rig.provider("parallel")["status"] == "temporarily_unavailable"
     _, nokey = rig.j("POST", "/api/providers/test", {"provider": "brave"})
-    assert nokey["ok"] is False and "Coming soon" in nokey["message"]
+    assert nokey["ok"] is False and nokey["message"] == "Not connected yet."
     _, restricted = rig.j("POST", "/api/providers/test", {"provider": "google"})
     assert restricted["ok"] is False and "Coming soon" in restricted["message"]
 

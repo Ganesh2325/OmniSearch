@@ -177,6 +177,8 @@
   $('#nav-providers').click();
   const cards = $$('#provider-cards .card');
   ok('12 engine cards, 2 Coming soon', cards.length === 12 && cards.filter((c) => c.textContent.includes('Coming soon')).length === 2);
+  ok('no Check now buttons, and every card explains its engine', !cards.some((c) => c.querySelector('button')) && cards.every((c) => c.querySelector('.about')?.textContent.length > 40));
+  ok('only xAI and OpenAI say Coming soon', cards.filter((c) => c.textContent.includes('Coming soon')).map((c) => c.querySelector('h3 img').getAttribute('src')).join() === '/logos/xai.svg,/logos/openai.svg');
   ok('engine cards show no key or connector details', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
   $('#nav-search').click();
   ok('no horizontal page overflow', document.documentElement.scrollWidth <= window.innerWidth);

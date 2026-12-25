@@ -39,7 +39,7 @@ from omnisearch.providers.registry import ConnectionState, ProviderRegistry
 from omnisearch.providers.transport import UrllibTransport
 from omnisearch.routing.intent import classify
 from omnisearch.routing.recommend import ProviderProfile, recommend
-from omnisearch.security.envfile import load_keys, save_key
+from omnisearch.security.envfile import keys_from_mapping, load_keys, save_key
 from omnisearch.web.logo import BRAND_SITES, LogoError, fetch_logo
 
 DEFAULT_PRICING = Path(os.environ.get("OMNISEARCH_PRICING_FILE", Path(__file__).resolve().parents[2] / "config" / "pricing.json"))
@@ -47,7 +47,7 @@ DEFAULT_PRICING = Path(os.environ.get("OMNISEARCH_PRICING_FILE", Path(__file__).
 
 def load_credentials(registry: ProviderRegistry, env: dict[str, str] | None = None) -> dict[str, Credential]:
     if env is None:  # .env file first, real environment variables override it
-        env = {**load_keys(), **{k: v for k, v in os.environ.items() if v.strip()}}
+        env = {**load_keys(), **keys_from_mapping(os.environ)}
     creds: dict[str, Credential] = {}
     for pid in registry.ids():
         shared = registry.get(pid).info.key_env  # e.g. one marketplace key for several engines
