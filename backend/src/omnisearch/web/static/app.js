@@ -336,6 +336,7 @@ function renderCards() {
 async function loadProviders() {
   const data = await api("/api/providers");
   state.providers = data.providers;
+  $("analytics-clear").hidden = !!data.shared;
   if (!state.selected) {
     // default to an engine that can actually run now: a saved key, else a keyless one with a search capability
     const ready = (p) => p.executable && p.capabilities.length;

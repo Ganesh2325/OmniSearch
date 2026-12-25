@@ -2,7 +2,7 @@
 
 `[x]` = implemented and verified by the commands in `.kiro/steering/quality.md`. `[ ]` = not done. **Blocked** items need network access to package registries or provider documentation, which the build sandbox did not have (pip and npm returned 403, so FastAPI, SQLAlchemy, Next.js and React could not be installed or run).
 
-Verification at last update: `pytest` 343 passed, `ruff` clean, `mypy` clean (66 files), browser check 60/60. No live provider has been run from the build sandbox.
+Verification at last update: `pytest` 356 passed, `ruff` clean, `mypy` clean (67 files), browser check 60/60. No live provider has been run from the build sandbox.
 
 ## Phase 0: Audit and specification
 - [x] 0.1 Audit repository (empty, no commits). Greenfield.
@@ -62,6 +62,8 @@ Verification at last update: `pytest` 343 passed, `ruff` clean, `mypy` clean (66
 - [ ] 2d.13 **Needs network** Confirm SerpApi's Brave engine name and live response shapes.
 - [x] 2d.14 Missing key shows 'Not connected' and is asked for at start-up; engine descriptions on the Providers page; Check now buttons removed.
 - 2d.15 Removed at the owner's request: connecting from the page. Keys are set by the developer on the server (`backend/.env` or environment).
+- [x] 2d.16 Public mode (password, host allow-list, daily caps) with Dockerfile and Render blueprint. Container build not run (no container runtime in the sandbox).
+- [ ] 2d.17 Owner deploys and verifies the hosted site.
 - [ ] 2d.5 **Needs network** Verify the four live servers.
 
 ## Phase 3: Search execution

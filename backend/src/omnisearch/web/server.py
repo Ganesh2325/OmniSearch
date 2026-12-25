@@ -44,6 +44,7 @@ from omnisearch.security.envfile import SERP, keys_from_mapping, load_keys, resc
 from omnisearch.telemetry import CostInfo, Telemetry
 from omnisearch.web.about import ABOUT
 from omnisearch.web.logo import logo_url
+from omnisearch.web.public import PublicConfig
 from omnisearch.web.serialize import comparison_view, response_view
 
 STATIC = Path(__file__).parent / "static"
@@ -100,6 +101,7 @@ class ConsoleApp:
         transport: Transport | None = None,
         telemetry: Telemetry | None = None,
         executor_config: ExecutorConfig | None = None,
+        public: PublicConfig | None = None,
     ) -> None:
         transport = transport or UrllibTransport()
         self.registry = ProviderRegistry(transport, mcp_config)
@@ -107,7 +109,11 @@ class ConsoleApp:
         self.executor = SearchExecutor(self.registry, config=executor_config)
         self.book = PriceBook.from_file(pricing_file)
         self.telemetry = telemetry or Telemetry()
-        self.quota = QuotaManager(QuotaPolicy(max_requests_per_minute=120, max_requests_per_day=3000))
+        self.public = public or PublicConfig()
+        daily = self.public.daily_limit if self.public.public else 3000
+        keyed = self.public.keyed_daily_limit if self.public.public else 3000
+        self.quota = QuotaManager(QuotaPolicy(max_requests_per_minute=120, max_requests_per_day=daily))
+        self.keyed_quota = QuotaManager(QuotaPolicy(max_requests_per_minute=120, max_requests_per_day=keyed))
         self._quota_lock = threading.Lock()
         self.runner = LoopRunner()
         # An engine that worked last time is still verified after a restart; start_checks() then re-confirms it.
@@ -160,10 +166,13 @@ class ConsoleApp:
             raise BadRequest("Unknown provider")
         return value
 
-    def _reserve(self, count: int) -> None:
+    def _reserve(self, provider_ids: list[str]) -> None:
+        keyed = sum(1 for pid in provider_ids if pid in self.credentials)  # these spend the owner's quota
         try:
             with self._quota_lock:
-                self.quota.check_and_reserve("local", count)
+                if keyed:
+                    self.keyed_quota.check_and_reserve("all", keyed)
+                self.quota.check_and_reserve("all", len(provider_ids))
         except QuotaExceeded as exc:
             raise BadRequest(exc.message) from exc
 
@@ -197,7 +206,7 @@ class ConsoleApp:
                 "capabilities": sorted(c.value for c in a.info.capabilities) if usable else [],
                 "status": status, "status_detail": PUBLIC_STATUS.get(status, UNAVAILABLE), "executable": usable, "logo": logo_url(a.id), "about": ABOUT.get(a.id, ""),
             })
-        return {"providers": out}
+        return {"providers": out, "shared": self.public.public}
 
     def search(self, body: dict) -> dict:
         pid = self._provider_id(body.get("provider"))
@@ -210,7 +219,7 @@ class ConsoleApp:
         if compare_id is not None and not (isinstance(compare_id, str) and re.fullmatch(r"[0-9a-f]{8,32}", compare_id)):
             raise BadRequest("Invalid compare_id")
         requests = [req, *(replace(req, query=q) for q in extra)]
-        self._reserve(len(requests))
+        self._reserve([pid] * len(requests))
 
         async def run_all():
             return await asyncio.gather(*(self.executor.execute(pid, r, self.credentials.get(pid)) for r in requests))
@@ -253,7 +262,7 @@ class ConsoleApp:
             raise BadRequest("Select at least two providers to compare")
         ids = [self._provider_id(i) for i in dict.fromkeys(ids)]
         req, _, _ = self._request(body)
-        self._reserve(len(ids))
+        self._reserve(ids)
         responses = self.runner.run(self.executor.compare(ids, req, self.credentials))
         cid = uuid.uuid4().hex
         for r in responses:
@@ -307,6 +316,8 @@ class ConsoleApp:
         return data
 
     def clear_analytics(self, body: dict) -> dict:
+        if self.public.public:
+            raise BadRequest("Clearing data is turned off on a shared server")
         self.telemetry.clear()
         return {"ok": True}
 
@@ -323,6 +334,7 @@ def make_handler(app: ConsoleApp):
     class Handler(BaseHTTPRequestHandler):
         server_version = "OmniSearchConsole"
         protocol_version = "HTTP/1.1"
+        timeout = 60  # drop connections that stall
 
         def log_message(self, fmt, *args):  # never log query strings or bodies
             sys.stderr.write(f"{self.command} {urlsplit(self.path).path} -> {args[1] if len(args) > 1 else ''}\n")
@@ -346,6 +358,23 @@ def make_handler(app: ConsoleApp):
         def _json(self, status: int, payload: dict) -> None:
             self._send(status, json.dumps(payload).encode(), "application/json")
 
+        def _signed_in(self) -> bool:
+            header = self.headers.get("Authorization")
+            if app.public.authorized(header):
+                return True
+            if header:
+                time.sleep(1)  # slow down password guessing
+            body = b'{"error": "Sign in required"}'
+            self.send_response(HTTPStatus.UNAUTHORIZED)
+            self.send_header("WWW-Authenticate", 'Basic realm="OmniSearch", charset="UTF-8"')
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.close_connection = True
+            self.end_headers()
+            self.wfile.write(body)
+            return False
+
         def _host_ok(self) -> bool:
             allowed_hosts = self.server.allowed_hosts  # type: ignore[attr-defined]
             if (self.headers.get("Host") or "").lower() not in allowed_hosts:
@@ -359,9 +388,11 @@ def make_handler(app: ConsoleApp):
 
         # ---- routes
         def do_GET(self):
-            if not self._host_ok():
-                return
             parts = urlsplit(self.path)
+            if parts.path == "/healthz":  # hosting health check: no data, no sign-in
+                return self._send(200, b"ok", "text/plain")
+            if not self._host_ok() or not self._signed_in():
+                return
             if parts.path in ("/", "/index.html"):
                 return self._static("index.html")
             if parts.path in ("/app.js", "/chat.js", "/app.css"):
@@ -382,7 +413,7 @@ def make_handler(app: ConsoleApp):
             self._json(404, {"error": "Not found"})
 
         def do_POST(self):
-            if not self._host_ok():
+            if not self._host_ok() or not self._signed_in():
                 return
             routes = {"/api/search": app.search, "/api/compare": app.compare, "/api/recommend": app.recommend, "/api/providers/test": app.test_connection, "/api/analytics/clear": app.clear_analytics,
                       "/api/expand": app.expand}
@@ -420,11 +451,12 @@ def make_handler(app: ConsoleApp):
     return Handler
 
 
-def serve(host: str, port: int, **app_kwargs) -> ThreadingHTTPServer:
-    app = ConsoleApp(**app_kwargs)
+def serve(host: str, port: int, public: PublicConfig | None = None, **app_kwargs) -> ThreadingHTTPServer:
+    app = ConsoleApp(public=public, **app_kwargs)
     httpd = ThreadingHTTPServer((host, port), make_handler(app))
     bound = httpd.server_address[1]
-    httpd.allowed_hosts = {f"localhost:{bound}", f"127.0.0.1:{bound}"}  # type: ignore[attr-defined]
+    names = app.public.hosts
+    httpd.allowed_hosts = {f"localhost:{bound}", f"127.0.0.1:{bound}", *names, *(f"{n}:443" for n in names)}  # type: ignore[attr-defined]
     httpd.app = app  # type: ignore[attr-defined]
     return httpd
 
@@ -456,11 +488,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8000)))
     args = p.parse_args(argv)
     prepare_keys(sys.stdin.isatty() and sys.stdout.isatty())
-    httpd = serve("127.0.0.1", args.port)
+    public = PublicConfig.from_env(os.environ)
+    if public.problem():
+        print(public.problem(), file=sys.stderr)
+        return 2
+    httpd = serve("0.0.0.0" if public.public else "127.0.0.1", args.port, public=public)
     app: ConsoleApp = httpd.app  # type: ignore[attr-defined]
     app.start_checks()
     keys = list(app.credentials)
-    print(f"OmniSearch console: http://localhost:{httpd.server_address[1]}\n"
+    where = ", ".join(f"https://{h}" for h in public.hosts) or f"http://localhost:{httpd.server_address[1]}"
+    print(f"OmniSearch console: {where}\n"
           f"  keys found for: {', '.join(keys) or 'none (free engines only)'}\n"
           f"  telemetry file: {app.telemetry.path}\nPress Ctrl+C to stop.", flush=True)
     try:

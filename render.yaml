@@ -1,0 +1,17 @@
+# Render blueprint. Values marked "sync: false" are typed into Render's dashboard and never stored in git.
+services:
+  - type: web
+    name: omnisearch
+    runtime: docker
+    plan: free
+    branch: main
+    healthCheckPath: /healthz
+    envVars:
+      - key: OMNISEARCH_ACCESS_PASSWORD
+        sync: false
+      - key: OMNISEARCH_KEY_SERPAPI
+        sync: false
+      - key: OMNISEARCH_KEY_FIRECRAWL
+        sync: false
+      - key: OMNISEARCH_KEY_YOU
+        sync: false

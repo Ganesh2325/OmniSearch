@@ -1,0 +1,6 @@
+# Send only the program into the image. Keys must never be baked into it.
+**
+!backend/src
+!backend/config
+**/__pycache__
+**/.env*

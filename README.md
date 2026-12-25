@@ -38,6 +38,19 @@ $env:PYTHONPATH="src"
 python -m omnisearch.web
 ```
 
+## Put it online
+
+The repository includes a `Dockerfile` and a Render blueprint. Your keys are typed into Render's dashboard, never into git.
+
+1. Sign in at [render.com](https://render.com) with GitHub.
+2. **New → Blueprint**, then pick this repository.
+3. Fill in the values it asks for: `OMNISEARCH_ACCESS_PASSWORD` (12 characters or more), `OMNISEARCH_KEY_SERPAPI`, and optionally the Firecrawl and You.com keys.
+4. Deploy. Open the `https://….onrender.com` address it gives you. The browser asks for a user name (anything) and your password.
+
+Anyone you give the password to can search. Searches that use your keys are capped at 25 a day (`OMNISEARCH_KEYED_DAILY_LIMIT`), all searches at 300 (`OMNISEARCH_DAILY_LIMIT`). The counts reset when the server restarts. Free Render services sleep after 15 minutes without visitors and take about a minute to wake. On another host, set `OMNISEARCH_PUBLIC_HOST` to your domain and serve it over HTTPS only.
+
+This is suited to a small group. It has a shared password, not user accounts, and everyone sees the same analytics.
+
 ## Your API keys (developer, one time)
 
 Keys live on the server. People using the website never see or enter them.

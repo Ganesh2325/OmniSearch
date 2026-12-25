@@ -376,7 +376,8 @@ function engineColumn(turn, id, ratings) {
   };
   const d = run.data;
   if (run.state !== "done" || d.status !== "success") {
-    const message = run.state === "cancelled" ? "Search stopped." : run.state !== "done" ? friendly() : friendly(d.error_kind);
+    const limit = run.state === "error" && /limit|too many/i.test(run.error || "") ? run.error : null;
+    const message = run.state === "cancelled" ? "Search stopped." : run.state !== "done" ? limit || friendly() : friendly(d.error_kind);
     body.append(h("div", { class: "error", role: "alert" }, message), retry());
     return col;
   }
