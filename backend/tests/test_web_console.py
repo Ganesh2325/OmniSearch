@@ -87,10 +87,10 @@ def test_provider_list_is_honest_before_any_call(rig):
     status, data = rig.j("GET", "/api/providers")
     by = {p["id"]: p for p in data["providers"]}
     assert "demo" not in data and len(by) == 12
-    assert by["exa"]["status"] == "not_verified" and by["exa"]["transport"] == "mcp" and by["exa"]["keyless"] and by["exa"]["mcp_host"] == "mcp.exa.test"
+    assert by["exa"]["status"] == "not_verified" and by["exa"]["executable"]
     for pid in ("google", "duckduckgo", "yahoo", "bing", "xai", "openai", "brave", "tavily"):  # this rig pins no Tavily
         assert by[pid]["status"] == "coming_soon" and by[pid]["capabilities"] == []
-        assert not by[pid]["executable"] and by[pid]["transport"] is None and by[pid]["status_detail"]
+        assert not by[pid]["executable"] and by[pid]["status_detail"] == "Coming soon."
     assert all(p["status"] != "available" for p in by.values())  # nothing is Available until a real call succeeds
     raw = json.dumps(data)
     assert "secret" not in raw.lower() and "credential" not in raw.lower()
@@ -99,7 +99,7 @@ def test_provider_list_is_honest_before_any_call(rig):
 def test_real_search_returns_provider_results_and_verifies_the_provider(rig):
     status, d = rig.j("POST", "/api/search", {"provider": "exa", "query": "agent frameworks", "max_results": 5})
     assert status == 200 and d["status"] == "success" and [r["url"] for r in d["results"]] == ["https://shared.example/a", "https://exa-only.example/b"]
-    assert d["provider_data"]["mcp_tool"] == "web_search" and d["cost"]["amount_usd"] == 0.0 and d["cost"]["basis"] == "price_book"
+    assert "provider_data" not in d and d["cost"]["amount_usd"] == 0.0 and d["cost"]["basis"] == "price_book"
     assert rig.exa.calls == [("web_search", {"query": "agent frameworks", "numResults": 5})]  # the selected provider's server was called
     assert rig.par.calls == []  # and no other
     assert rig.provider("exa")["status"] == "available"  # earned by a successful call
@@ -116,10 +116,12 @@ def test_failures_are_reported_and_mark_the_provider_unavailable(rig):
     assert rig.provider("exa")["status"] == "available"  # recovers on a real success
 
 
-def test_unparseable_output_returns_the_raw_text_not_fake_results(rig):
+def test_unparseable_output_is_logged_on_the_server_and_hidden_from_the_screen(rig, capsys):
     rig.exa.handlers["web_search"] = lambda a: text_result("unstructured words " * 30)
     _, d = rig.j("POST", "/api/search", {"provider": "exa", "query": "q"})
-    assert d["status"] == "error" and d["error_kind"] == "parse" and d["results"] == [] and d["provider_data"]["raw_output"].startswith("unstructured")
+    assert d["status"] == "error" and d["error_kind"] == "parse" and d["results"] == []
+    assert "unstructured" not in json.dumps(d) and "MCP" not in d["error_message"]
+    assert "unstructured words" in capsys.readouterr().err
 
 
 def test_explicitly_empty_results_are_a_real_empty_success(rig):
@@ -129,7 +131,7 @@ def test_explicitly_empty_results_are_a_real_empty_success(rig):
 
 def test_unavailable_providers_return_their_reason_and_are_not_recorded(rig):
     _, d = rig.j("POST", "/api/search", {"provider": "google", "query": "q"})  # this rig pins no Google server
-    assert d["status"] == "skipped" and d["results"] == [] and "No MCP server is pinned" in d["error_message"]
+    assert d["status"] == "skipped" and d["results"] == [] and d["error_message"] == "This engine is not available yet."
     assert rig.j("GET", "/api/analytics")[1]["total_requests"] == 0  # a call that never happened is not a measurement
 
 
@@ -142,7 +144,7 @@ def test_keyed_rest_provider_without_a_key_is_skipped_and_with_a_key_is_called()
         r.close()
     r = Rig(env={"OMNISEARCH_KEY_BRAVE": "brave-key-123456789"})
     try:
-        assert r.provider("brave")["has_key"] is True and r.provider("brave")["status"] == "api_key_required"  # saved but untested
+        assert r.provider("brave")["status"] == "api_key_required"  # saved but untested
         _, d = r.j("POST", "/api/search", {"provider": "brave", "query": "q"})
         assert d["status"] == "success" and r.transport.requests[-1].headers["X-Subscription-Token"] == "brave-key-123456789"
         assert r.provider("brave")["status"] == "available"
@@ -153,7 +155,7 @@ def test_keyed_rest_provider_without_a_key_is_skipped_and_with_a_key_is_called()
 
 def test_connection_test_updates_status_and_handles_every_case(rig):
     _, ok = rig.j("POST", "/api/providers/test", {"provider": "parallel"})
-    assert ok["ok"] is True and "keyless" in ok["message"] and rig.provider("parallel")["status"] == "available"
+    assert ok["ok"] is True and ok["message"] == "Ready to search." and rig.provider("parallel")["status"] == "available"
     rig.par.http_error = 503
     _, bad = rig.j("POST", "/api/providers/test", {"provider": "parallel"})
     assert bad["ok"] is False and rig.provider("parallel")["status"] == "temporarily_unavailable"
@@ -256,3 +258,21 @@ def test_logos_are_served_for_every_provider(rig):
 def test_estimate_endpoint(rig):
     _, d = rig.j("GET", "/api/estimate?provider=brave&product=brave_search")
     assert d["1000"]["amount_usd"] == 5.0 and d["10000"]["amount_usd"] == 50.0
+
+
+def test_nothing_about_keys_or_connectors_reaches_the_browser():
+    rig = Rig(env={"OMNISEARCH_KEY_BRAVE": "brave-key-123456789"})
+    try:
+        rig.exa.handlers["web_search"] = lambda a: text_result(
+            "Anonymous keyless access is unavailable. Fix: create an API key and set Authorization: Bearer YOUR_API_KEY on https://mcp.exa.test/mcp",
+            is_error=True)
+        seen = [rig.j("GET", "/api/providers")[1], rig.j("POST", "/api/search", {"provider": "exa", "query": "q"})[1],
+                rig.j("POST", "/api/compare", {"providers": ["exa", "google"], "query": "q"})[1]["responses"],
+                rig.j("POST", "/api/providers/test", {"provider": "google"})[1]]
+        rig.par.http_error = 401
+        seen.append(rig.j("POST", "/api/providers/test", {"provider": "parallel"})[1])
+        shown = json.dumps(seen).lower()
+        for word in ("mcp", "api key", "api_key_env", "bearer", "authorization", "keyless", "omnisearch_key", "brave-key", "jojapi", "server lists"):
+            assert word not in shown, word
+    finally:
+        rig.close()

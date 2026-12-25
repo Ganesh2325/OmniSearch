@@ -9,7 +9,7 @@ class YahooAdapter(McpSearchAdapter):
     server_id = "yahoo"
     base_info = ProviderInfo(
         id="yahoo", name="Yahoo Search", category=ProviderCategory.TRADITIONAL,
-        description="Pinned to the Yahoo! Slurp API MCP server (seoapi.com).",
+        description="Yahoo web search results.",
         capabilities=frozenset(),
         docs_url="https://seoapi.com/yahooslurp/",
         default_status=ProviderStatus.PARTNER_INTEGRATION_REQUIRED,

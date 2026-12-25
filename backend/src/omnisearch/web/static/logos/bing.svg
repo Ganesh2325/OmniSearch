@@ -1,1 +1,16 @@
-<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="#008373" d="M3 3v18l8 3 10-4V5l-10-2-8 2zm16 14.8l-8 3.2V5.9l8-1.6v13.5z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="22 -1 1030 1030">
+  <defs>
+    <linearGradient id="bar" x1="322" y1="15" x2="322" y2="878" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00bbec"/><stop offset="0.65" stop-color="#007ac0"/><stop offset="1" stop-color="#2756a9"/>
+    </linearGradient>
+    <linearGradient id="base" x1="270" y1="930" x2="810" y2="680" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00caf4"/><stop offset="0.55" stop-color="#0087c8"/><stop offset="1" stop-color="#2756a9"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="520" y1="360" x2="850" y2="700" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00b6e8"/><stop offset="1" stop-color="#00c8d0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#bar)" d="M207 52C207 22 242 4 268 20l120 83c31 21 49 55 49 93v632c-32 30-72 50-114 50-64 0-116-48-116-108z"/>
+  <path fill="url(#base)" d="M207 770c0 60 52 108 116 108 42 0 82-20 114-50l302-187c52 21 89 69 89 124 0 30-8 55-20 77-24 34-60 62-102 88l-110 67c-55 33-115 21-180 21-116 0-209-111-209-248z"/>
+  <path fill="url(#fold)" d="M509 368c-9-26 24-48 52-36l157 82c90 50 150 140 150 246 0 68-22 132-60 182 13-25 20-48 20-77 0-55-37-103-89-124l-105-35c-26-9-47-28-57-55z"/>
+</svg>

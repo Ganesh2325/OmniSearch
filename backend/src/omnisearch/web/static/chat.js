@@ -6,7 +6,18 @@
 const PAGE_SIZE = 10;
 const STORAGE_RATINGS = "omnisearch_ratings_v1";
 const WINDOW_LABEL = { day: "past 24 hours", week: "past week", month: "past month", year: "past year" };
-const chat = { mode: "single", picks: null, running: new Map() };
+const chat = { mode: "single", picks: null, running: new Map(), expanded: new Set() };
+
+// Shown instead of technical error text. Details stay in the server's terminal.
+const FRIENDLY_ERROR = {
+  rate_limit: "This engine is busy right now. Please try again in a moment.",
+  timeout: "This engine took too long to answer. Please try again.",
+  bad_request: "This engine could not run that search. Try rewording it.",
+  not_configured: "This engine is not available yet.",
+  unsupported: "This engine is not available yet.",
+  no_search_tool: "This engine is not available yet.",
+};
+const friendly = (kind) => FRIENDLY_ERROR[kind] || "This engine could not complete the search. Please try again later.";
 
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -26,7 +37,7 @@ function loadThreads() {
 }
 
 function saveThreads() {
-  const slim = (key, value) => (key === "metadata" ? undefined : key === "highlights" && value ? value.slice(0, 2).map((x) => x.slice(0, 400)) : key === "raw_output" && value ? value.slice(0, 2000) : value);
+  const slim = (key, value) => (key === "metadata" || key === "provider_data" ? undefined : key === "highlights" && value ? value.slice(0, 2).map((x) => x.slice(0, 1200)) : value);
   try {
     localStorage.setItem(STORAGE_THREADS, JSON.stringify(state.threads.slice(0, 20), slim));
   } catch {
@@ -84,16 +95,17 @@ function scrollChatToBottom() {
   if (scroller) scroller.scrollTop = scroller.scrollHeight;
 }
 
-/** Redraw one turn in place, if its thread is on screen. */
+/** Redraw one turn in place, if its thread is on screen, keeping each panel's scroll position. */
 function refreshTurn(turn) {
   const node = document.querySelector(`[data-turn="${turn.id}"]`);
   if (!node) return;
-  const grid = node.querySelector(".columns");
-  const left = grid ? grid.scrollLeft : 0;
+  const scrolls = [...node.querySelectorAll(".col-body")].map((b) => [b.parentElement.dataset.engine, b.scrollTop]);
   const fresh = renderTurn(turn);
   node.replaceWith(fresh);
-  const nextGrid = fresh.querySelector(".columns");
-  if (nextGrid) nextGrid.scrollLeft = left;
+  for (const [engine, top] of scrolls) {
+    const body = fresh.querySelector(`.engine-col[data-engine="${engine}"] .col-body`);
+    if (body) body.scrollTop = top;
+  }
 }
 
 // ---------- composer ----------
@@ -114,7 +126,7 @@ function setMode(mode) {
   $("selector-wrap").hidden = mode !== "single";
   $("engine-picks").hidden = mode !== "compare";
   $("go").textContent = mode === "compare" ? "Compare" : "Search";
-  if (mode === "compare") $("privacy").textContent = "Your query is sent to every engine you tick. API keys stay on your machine's server.";
+  if (mode === "compare") $("privacy").textContent = "Your query is sent to every engine you tick.";
   else renderPrivacy(byId(state.selected));
 }
 
@@ -137,8 +149,8 @@ async function submit(e) {
     $("output").replaceChildren();
   }
   const turn = {
-    id: newId(), query, mode: compare ? "compare" : "single", engines, freshness: $("freshness").value,
-    deep: $("deep").checked, queries: [], compareId: compare ? newId() : null, order: "engine",
+    id: newId(), query, mode: compare ? "compare" : "single", engines, freshness: "auto",
+    deep: false, queries: [], compareId: compare ? newId() : null, order: "engine",
     runs: Object.fromEntries(engines.map((id) => [id, { state: "pending", page: 0 }])),
   };
   thread.turns.push(turn);
@@ -171,7 +183,7 @@ async function addRelatedQueries(turn, signal) {
     const d = await api("/api/expand", { query: turn.query }, signal);
     turn.queries = d.queries;
   } catch (e) {
-    if (e.name !== "AbortError") showNotice("Could not create related queries: " + e.message);
+    if (e.name !== "AbortError") showNotice("Could not search for more results.");
   }
 }
 
@@ -244,35 +256,66 @@ function rate(turn, item, value) {
 }
 
 // ---------- results ----------
-function costText(c) {
-  if (c.basis === "not_billed") return "not billed";
-  if (c.amount_usd == null) return "cost unpriced";
-  if (c.amount_usd === 0) return "free tier";
-  const kind = c.basis === "provider_reported" ? "provider-reported" : "list-price estimate";
-  return "$" + c.amount_usd.toFixed(c.amount_usd < 0.01 ? 4 : 3) + " (" + kind + ")";
-}
-
 const publishedMs = (value) => {
   const t = Date.parse(value || "");
   return Number.isNaN(t) ? null : t;
 };
 
-function resultCard(turn, item, rating) {
+function formatDate(value) {
+  const t = publishedMs(value);
+  return t == null ? value || "No date" : new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+/** A short, readable preview: page markup such as tables, headings and link syntax is removed. */
+function preview(text) {
+  return String(text || "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\|\s*:?-{2,}:?\s*)+\|?/g, " ")
+    .replace(/[|#*_`>]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function resultCard(turn, engine, item, rating) {
   const href = safeHref(item.url);
-  const title = href ? h("a", { href, target: "_blank", rel: "noopener noreferrer" }, item.title) : h("span", {}, item.title);
+  const title = href ? h("a", { href, target: "_blank", rel: "noopener noreferrer", title: item.title }, preview(item.title) || item.url) : h("span", {}, item.title);
   const vote = (value, label) => {
     const b = h("button", { type: "button", class: "vote", "aria-pressed": String(rating === value) }, label);
     b.addEventListener("click", () => rate(turn, item, value));
     return b;
   };
-  return h("article", { class: "result" },
-    h("div", { class: "dom" }, h("span", { class: "rank" }, "#" + item.provider_rank), h("span", {}, item.source_domain || item.display_url || ""),
-      item.published_at ? h("span", {}, "· " + item.published_at) : h("span", {}, "· no date")),
-    h("h3", {}, title),
-    item.snippet ? h("p", {}, item.snippet) : null,
-    ...(item.highlights || []).filter((x) => x !== item.snippet).slice(0, 2).map((x) => h("div", { class: "hl" }, x)),
-    h("div", { class: "dom" }, item.display_url || item.url),
-    h("div", { class: "votes" }, vote(1, "Relevant"), vote(0, "Not relevant")));
+  // The fullest text the engine returned: the preview is shortened, "Show more" shows it unchanged.
+  const passages = (item.highlights || []).join("\n\n");
+  const full = passages.length > (item.snippet || "").length ? passages : item.snippet || "";
+  const card = h("article", { class: "result" },
+    h("div", { class: "result-top" },
+      h("span", { class: "rank" }, "#" + item.provider_rank),
+      h("span", { class: "domain", title: item.url }, item.source_domain || item.display_url || ""),
+      h("span", { class: "date" }, formatDate(item.published_at))),
+    h("h3", {}, title));
+  const actions = h("div", { class: "votes" }, vote(1, "Relevant"), vote(0, "Not relevant"));
+  if (full) {
+    const key = turn.id + "|" + engine + "|" + item.canonical_url;
+    const text = h("p", { class: "snippet" });
+    const paint = () => {
+      const open = chat.expanded.has(key);
+      text.textContent = open ? full : preview(full).slice(0, 400);
+      text.classList.toggle("open", open);
+      return open;
+    };
+    paint();
+    card.append(text);
+    if (preview(full).length > 160) {
+      const more = h("button", { type: "button", class: "link-btn more-text" }, chat.expanded.has(key) ? "Show less" : "Show more");
+      more.addEventListener("click", () => {
+        chat.expanded.has(key) ? chat.expanded.delete(key) : chat.expanded.add(key);
+        more.textContent = paint() ? "Show less" : "Show more";
+      });
+      actions.append(more);
+    }
+  }
+  card.append(actions);
+  return card;
 }
 
 /** Results to show, in order, after the recency choice. Nothing is discarded; hidden ones can be shown. */
@@ -305,8 +348,10 @@ function pager(turn, run, total) {
     const b = h("button", { type: "button", disabled: run.page + delta < 0 || run.page + delta >= pages }, label);
     b.addEventListener("click", () => {
       run.page += delta;
+      const body = b.closest(".engine-col").querySelector(".col-body");
+      body.scrollTop = 0;
       refreshTurn(turn);
-      document.querySelector(`[data-turn="${turn.id}"]`)?.scrollIntoView({ block: "start" });
+      document.querySelector(`[data-turn="${turn.id}"] .engine-col`)?.scrollIntoView({ block: "nearest" });
     });
     return b;
   };
@@ -316,10 +361,12 @@ function pager(turn, run, total) {
 function engineColumn(turn, id, ratings) {
   const run = turn.runs[id];
   const p = byId(id) || { id, name: id };
-  const head = h("div", { class: "meta" }, h("strong", {}, logo(p), p.name));
-  const col = h("section", { class: "engine-col", "data-engine": id }, head);
+  const body = h("div", { class: "col-body" });
+  const foot = h("div", { class: "col-foot" });
+  const col = h("section", { class: "engine-col", "data-engine": id, "aria-label": p.name + " results" },
+    h("header", { class: "col-head" }, logo(p), h("strong", {}, p.name)), body, foot);
   if (run.state === "pending") {
-    col.append(h("div", { class: "loading-pulse" }, h("span", { class: "dot-pulse" }), "Searching…"));
+    body.append(h("div", { class: "loading-pulse" }, h("span", { class: "dot-pulse" }), "Searching…"));
     return col;
   }
   const retry = () => {
@@ -327,40 +374,26 @@ function engineColumn(turn, id, ratings) {
     b.addEventListener("click", () => retryEngine(turn, id));
     return b;
   };
-  if (run.state !== "done") {
-    col.append(h("div", { class: "error", role: "alert" }, run.state === "cancelled" ? "Search stopped." : run.error), retry());
-    return col;
-  }
   const d = run.data;
-  head.append(
-    h("span", { class: "meta-pill" }, d.status),
-    h("span", { class: "meta-pill" }, d.metrics.total_ms + " ms"),
-    h("span", { class: "meta-pill" }, d.results.length + " results"),
-    h("span", { class: "meta-pill" }, costText(d.cost)));
-  if (d.metrics.calls > 1) head.append(h("span", { class: "meta-pill" }, d.metrics.calls + " searches"));
-  if (d.provider_data?.mcp_tool) head.append(h("span", { class: "meta-pill" }, "via MCP · " + d.provider_data.mcp_tool));
-  if (d.status !== "success") {
-    col.append(h("div", { class: "error", role: "alert" }, d.error_message), retry());
-    if (d.provider_data?.raw_output) col.append(h("details", { class: "raw" }, h("summary", {}, "Show the server's raw output"), h("pre", {}, d.provider_data.raw_output)));
+  if (run.state !== "done" || d.status !== "success") {
+    const message = run.state === "cancelled" ? "Search stopped." : run.state !== "done" ? friendly() : friendly(d.error_kind);
+    body.append(h("div", { class: "error", role: "alert" }, message), retry());
     return col;
   }
-  for (const f of d.failed_queries || []) col.append(h("p", { class: "note" }, "A related search failed: " + f.message));
   const { shown, older, undated, noDates } = visibleResults(turn, run);
-  if (noDates && d.results.length) {
-    col.append(h("p", { class: "note warn" }, "This engine gave no publish dates, so these results could not be checked for the " + WINDOW_LABEL[d.window] + "."));
-  } else if (d.window) {
-    col.append(h("p", { class: "note" }, "Showing results dated in the " + WINDOW_LABEL[d.window] + (d.window_detected ? " (detected from your wording)" : "") + ". ",
-      toggleButton(turn, run, "showUndated", undated.length, "without a date"), " ", toggleButton(turn, run, "showOlder", older.length, "older")));
-  }
-  if (!shown.length) col.append(h("div", { class: "empty" }, d.results.length ? "No results with a recent date." : "No results returned."));
+  if (noDates && d.results.length) body.append(h("p", { class: "note" }, "Dates are not provided for these results."));
+  if (!shown.length) body.append(h("div", { class: "empty" }, d.results.length ? "No recent results." : "No results found."));
   run.page = Math.min(run.page, Math.max(0, Math.ceil(shown.length / PAGE_SIZE) - 1));
-  shown.slice(run.page * PAGE_SIZE, (run.page + 1) * PAGE_SIZE).forEach((item) => col.append(resultCard(turn, item, ratings[ratingKey(turn, item)])));
+  shown.slice(run.page * PAGE_SIZE, (run.page + 1) * PAGE_SIZE).forEach((item) => body.append(resultCard(turn, id, item, ratings[ratingKey(turn, item)])));
+  if (d.window && !noDates) {
+    body.append(h("p", { class: "note filters" }, toggleButton(turn, run, "showUndated", undated.length, "without a date"), " ", toggleButton(turn, run, "showOlder", older.length, "older")));
+  }
   const nav = pager(turn, run, shown.length);
-  if (nav) col.append(nav);
+  if (nav) foot.append(nav);
   if (turn.mode === "single" && !turn.deep && d.results.length) {
-    const more = h("button", { type: "button", class: "more-btn" }, "Find more results (runs related searches)");
+    const more = h("button", { type: "button", class: "more-btn" }, "Find more results");
     more.addEventListener("click", () => findMore(turn, id));
-    col.append(more);
+    foot.append(more);
   }
   return col;
 }
@@ -388,13 +421,19 @@ function scoreRows(turn, ratings) {
 
 const SCORE_COLUMNS = [
   { key: "ms", label: "Time", lower: true, fmt: (r) => r.ms + " ms" },
-  { key: "cost", label: "Cost", lower: true, fmt: (r) => (r.cost == null ? "unpriced" : r.cost === 0 ? "free tier" : "$" + r.cost.toFixed(4)) },
+  { key: "cost", label: "Cost", lower: true, fmt: (r) => (r.cost === 0 ? "$0" : "$" + r.cost.toFixed(4)) },
   { key: "results", label: "Results", fmt: (r) => r.results },
-  { key: "recent", label: "Dated recent", fmt: (r) => r.recent },
-  { key: "newest", label: "Newest date", fmt: (r) => new Date(r.newest).toISOString().slice(0, 10) },
+  { key: "recent", label: "Recent", fmt: (r) => r.recent },
+  { key: "newest", label: "Newest", fmt: (r) => formatDate(new Date(r.newest).toISOString()) },
   { key: "unique", label: "Only here", fmt: (r) => r.unique },
-  { key: "yours", label: "Relevant (your ratings)", fmt: (r) => Math.round(r.yours * 100) + "% of " + r.rated },
+  { key: "yours", label: "Your ratings", fmt: (r) => Math.round(r.yours * 100) + "% of " + r.rated },
 ];
+
+function engineJump(turn, id) {
+  const b = h("button", { type: "button", class: "td-engine", title: "Go to these results" }, logo(id), h("span", {}, byId(id)?.name || id));
+  b.addEventListener("click", () => document.querySelector(`[data-turn="${turn.id}"] .engine-col[data-engine="${id}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  return b;
+}
 
 function scorecard(turn, ratings) {
   const rows = scoreRows(turn, ratings);
@@ -405,16 +444,16 @@ function scorecard(turn, ratings) {
     if (values.length > 1 && new Set(values).size > 1) best[c.key] = c.lower ? Math.min(...values) : Math.max(...values);
   }
   const table = h("table", {},
-    h("thead", {}, h("tr", {}, h("th", {}, "Engine"), ...SCORE_COLUMNS.map((c) => h("th", {}, c.label)))),
+    h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Engine"), ...SCORE_COLUMNS.map((c) => h("th", { scope: "col" }, c.label)))),
     h("tbody", {}, ...rows.map((r) => h("tr", { "data-engine": r.id },
-      h("td", {}, h("div", { class: "td-engine" }, logo(r.id), byId(r.id)?.name || r.id)),
+      h("th", { scope: "row" }, engineJump(turn, r.id)),
       ...(r.ms == null
-        ? [h("td", { colspan: SCORE_COLUMNS.length }, r.state === "pending" ? "searching…" : r.state)]
+        ? [h("td", { colspan: SCORE_COLUMNS.length, class: "state" }, r.state === "pending" ? "Searching…" : r.state === "cancelled" ? "Stopped" : "Unavailable")]
         : SCORE_COLUMNS.map((c) => h("td", { class: best[c.key] != null && r[c.key] === best[c.key] ? "best" : null }, r[c.key] == null ? "–" : c.fmt(r))))))));
   return h("div", { class: "scorecard" },
-    h("h4", {}, "Comparison (" + finished + " of " + turn.engines.length + " engines finished)"),
+    h("h4", {}, "Comparison · " + finished + " of " + turn.engines.length + " finished"),
     h("div", { class: "table-wrap" }, table),
-    h("p", { class: "note" }, "Highlighted cells are the best value in that column only; speed or volume does not mean accuracy. Rate results below to measure relevance yourself."));
+    h("p", { class: "note" }, "Green marks the best value in each column. Rate results to measure relevance."));
 }
 
 // ---------- a turn ----------
@@ -430,8 +469,9 @@ function renderTurn(turn) {
     refreshTurn(turn);
   });
   const answer = h("div", { class: "assistant-msg" });
-  if (turn.queries.length) answer.append(h("p", { class: "note" }, "Also searched: " + turn.queries.join(" · ")));
-  answer.append(h("div", { class: "turn-tools" }, order));
+  const windowed = Object.values(turn.runs).find((r) => r.data?.window)?.data.window;
+  const info = [windowed ? "Showing results from the " + WINDOW_LABEL[windowed] + "." : "", turn.queries.length ? "Also searched: " + turn.queries.join(" · ") : ""].filter(Boolean);
+  answer.append(h("div", { class: "turn-tools" }, h("p", { class: "note turn-info" }, info.join(" ")), order));
   if (turn.mode === "compare") answer.append(scorecard(turn, ratings));
   answer.append(h("div", { class: turn.mode === "compare" ? "columns" : "single" }, ...turn.engines.map((id) => engineColumn(turn, id, ratings))));
   return h("div", { class: "chat-turn " + turn.mode, "data-turn": turn.id },

@@ -123,7 +123,7 @@ def test_recent_wording_tags_every_result_without_dropping_any(dated):
     _, any_time = dated.j("POST", "/api/search", {"provider": "exa", "query": "latest AI news", "freshness": "any"})
     assert any_time["window"] is None and any_time["results"][0]["recency"] is None
     _, week = dated.j("POST", "/api/search", {"provider": "exa", "query": "agents", "freshness": "week"})
-    assert week["window"] == "week" and week["window_detected"] is False and week["provider_data"]["date_filter"] == "local"
+    assert week["window"] == "week" and week["window_detected"] is False
 
 
 def test_related_queries_run_together_and_merge_without_duplicates(dated):

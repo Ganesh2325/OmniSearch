@@ -4,14 +4,14 @@
 const STATUS_LABEL = {
   available: "Available",
   checking: "Checking…",
-  not_verified: "Not verified yet",
-  not_configured: "Not configured",
-  api_key_required: "API key required",
-  integration_restricted: "Integration restricted",
-  limited_capability: "Limited capability",
-  partner_integration_required: "Partner integration required",
+  not_verified: "Not checked",
+  not_configured: "Unavailable",
+  api_key_required: "Unavailable",
+  integration_restricted: "Unavailable",
+  limited_capability: "Unavailable",
+  partner_integration_required: "Unavailable",
   coming_soon: "Coming soon",
-  temporarily_unavailable: "Temporarily unavailable",
+  temporarily_unavailable: "Unavailable",
 };
 
 const CAP_LABEL = {
@@ -38,7 +38,7 @@ const METRICS = {
   latency_p95: { label: "Slow-tail latency (p95)", unit: " ms", pick: (p) => p.latency_ms.p95, lowerBetter: true, fmt: (v) => Math.round(v) + " ms" },
   success_rate: { label: "Success rate", unit: "%", pick: (p) => (p.success_rate == null ? null : p.success_rate * 100), lowerBetter: false, fmt: (v) => v.toFixed(0) + "%" },
   avg_results: { label: "Results per search", unit: "", pick: (p) => p.avg_results, lowerBetter: false, fmt: (v) => v.toFixed(1) },
-  spend: { label: "Measured spend (priced calls only)", unit: " USD", pick: (p) => (p.priced_requests ? p.spend_usd : null), lowerBetter: true, fmt: (v) => "$" + v.toFixed(4) },
+  spend: { label: "Measured spend", unit: " USD", pick: (p) => (p.priced_requests ? p.spend_usd : null), lowerBetter: true, fmt: (v) => "$" + v.toFixed(4) },
 };
 
 const state = {
@@ -120,7 +120,6 @@ const statusBadge = (p) => h("span", { class: "badge s-" + p.status }, STATUS_LA
 
 function capBadges(p) {
   const caps = p.capabilities.map((c) => h("span", { class: "badge" }, CAP_LABEL[c] || c));
-  if (!p.capabilities.length) caps.push(h("span", { class: "badge" }, "No search capability"));
   return caps;
 }
 
@@ -244,11 +243,7 @@ function closeList() {
 }
 
 function renderPrivacy(p) {
-  const line = $("privacy");
-  if (!p) line.textContent = "API keys remain on the server.";
-  else if (p.third_party && !p.capabilities.length) line.textContent = "Your query is sent to " + p.mcp_host + " (a third-party service) only if it offers a web-search tool.";
-  else if (p.third_party) line.textContent = "Your query is sent to " + p.mcp_host + ", a third-party service that is not run by " + p.name.replace(" Search", "") + ". API keys remain on the server.";
-  else line.textContent = "Your query is sent to " + p.name + ". API keys remain on the server.";
+  $("privacy").textContent = p ? "Your query is sent to " + p.name + "." : "";
 }
 
 function renderSelection() {
@@ -299,7 +294,7 @@ async function renderAnalytics() {
   );
   const num = (v, f) => (v == null ? "–" : f(v));
   const table = h("table", {},
-    h("thead", {}, h("tr", {}, ...["Engine", "Searches", "Succeeded", "Errors", "Timeouts", "p50", "p95", "Results/search", "Spend (priced)"].map((x) => h("th", {}, x)))),
+    h("thead", {}, h("tr", {}, ...["Engine", "Searches", "Succeeded", "Errors", "Timeouts", "p50", "p95", "Results/search", "Spend"].map((x) => h("th", {}, x)))),
     h("tbody", {}, ...data.providers.map((p) =>
       h("tr", {},
         h("td", {}, h("div", { class: "td-engine" }, logo(p.provider), h("span", {}, p.name))),
@@ -307,7 +302,7 @@ async function renderAnalytics() {
         h("td", {}, p.errors + p.rate_limited), h("td", {}, p.timeouts),
         h("td", {}, num(p.latency_ms.p50, (v) => Math.round(v) + " ms")), h("td", {}, num(p.latency_ms.p95, (v) => Math.round(v) + " ms")),
         h("td", {}, num(p.avg_results, (v) => v.toFixed(1))),
-        h("td", {}, p.priced_requests ? "$" + p.spend_usd.toFixed(4) + (p.unpriced_successes ? " + " + p.unpriced_successes + " unpriced" : "") : p.unpriced_successes ? p.unpriced_successes + " unpriced" : "–")
+        h("td", {}, p.priced_requests ? "$" + p.spend_usd.toFixed(4) : "–")
       )))
   );
   const cov = data.coverage;
@@ -331,17 +326,15 @@ function renderCards() {
       h("h3", {}, logo(p), p.name, statusBadge(p)),
       h("p", {}, p.category.replaceAll("_", " ")),
       h("p", {}, p.executable ? p.description : p.status_detail),
-      p.executable && p.status_detail ? h("p", { class: "status-detail" }, p.status_detail) : null,
-      p.transport === "mcp" ? h("p", { class: "status-detail" }, "Connects through MCP at " + p.mcp_host + (p.has_key ? " (using your key)" : " (no key needed)")) : null,
-      p.third_party ? h("p", { class: "status-detail third-party" }, "Third-party service: your queries go to " + p.mcp_host + ".") : null,
+      p.executable && p.status !== "available" ? h("p", { class: "status-detail" }, p.status_detail) : null,
       h("div", { class: "caps" }, capBadges(p))
     );
     if (p.executable) {
       const out = h("p", { role: "status" }, "");
-      const btn = h("button", { type: "button" }, "Test connection");
+      const btn = h("button", { type: "button" }, "Check now");
       btn.onclick = async () => {
         btn.disabled = true;
-        out.textContent = "Testing…";
+        out.textContent = "Checking…";
         try {
           const r = await api("/api/providers/test", { provider: p.id });
           out.textContent = r.message;
@@ -353,7 +346,6 @@ function renderCards() {
       };
       card.append(btn, out);
     }
-    card.append(h("p", {}, h("a", { href: safeHref(p.docs_url) || "#", target: "_blank", rel: "noopener noreferrer" }, "Documentation")));
     box.append(card);
   }
 }

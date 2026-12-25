@@ -426,3 +426,19 @@ def test_cli_pin_refuses_urls_the_registry_does_not_list_and_needs_confirmation(
     assert json.loads(p.read_text())["servers"] == {}
     assert cli.main([*base, "--url", "https://mcp.example.com/mcp", "--yes"]) == 0
     assert json.loads(p.read_text())["servers"]["duckduckgo"]["url"] == "https://mcp.example.com/mcp"
+
+
+# ---------------- a link in a reply is not a result ----------------
+@pytest.mark.parametrize("reply", [
+    '{"query": "q", "results": [], "notice": "More at https://tavily.com"}',
+    '{"query":"q","message":"Keyless limit reached, sign up at https://tavily.com"}',
+    "Sign up for an API key at https://tavily.com",
+    '{"answer": "see https://tavily.com", "status": 200}',
+])
+def test_a_stray_link_is_never_turned_into_a_result(reply):
+    try:
+        found = parse_tool_result(text_result(reply), 10)
+    except ProviderError as exc:
+        assert exc.kind in (ErrorKind.PARSE, ErrorKind.RATE_LIMIT, ErrorKind.AUTH, ErrorKind.UPSTREAM)
+    else:
+        assert found == []

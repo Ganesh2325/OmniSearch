@@ -11,7 +11,7 @@ class FirecrawlAdapter(McpSearchAdapter):
     server_id = "firecrawl"
     base_info = ProviderInfo(
         id="firecrawl", name="Firecrawl", category=ProviderCategory.EXTRACTION,
-        description="Web search over Firecrawl's MCP server. Scrape and crawl are not wired up yet.",
+        description="Web search with clean page text.",
         capabilities=frozenset({Capability.RAW_WEB_RESULTS}),
         docs_url="https://docs.firecrawl.dev/mcp-server", default_status=ProviderStatus.NOT_VERIFIED,
         max_results_limit=25,

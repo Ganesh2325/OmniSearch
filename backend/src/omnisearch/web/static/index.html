@@ -137,8 +137,8 @@
       <div class="chat-container">
         <div class="providers-head">
           <div>
-            <h2>Providers &amp; Connections</h2>
-            <p class="providers-sub">Engines connect through hosted MCP servers or provider APIs. Each card shows its real status; nothing counts as available until a call has succeeded.</p>
+            <h2>Providers</h2>
+            <p class="providers-sub">See which search engines are ready to use.</p>
           </div>
         </div>
         <div id="provider-cards" class="cards"></div>
@@ -150,7 +150,7 @@
       <form id="composer" class="composer" autocomplete="off">
         <div class="composer-input-wrap">
           <label for="query" class="sr">Search query</label>
-          <textarea id="query" rows="1" maxlength="500" placeholder="Ask anything or enter a search query… (Enter to send, Shift+Enter for newline)" required></textarea>
+          <textarea id="query" rows="1" maxlength="500" placeholder="Search anything…" required></textarea>
         </div>
 
         <div class="row composer-options">
@@ -158,17 +158,6 @@
             <button type="button" class="mode-btn" data-mode="single" aria-pressed="true">One engine</button>
             <button type="button" class="mode-btn" data-mode="compare" aria-pressed="false">Compare engines</button>
           </div>
-          <label class="opt">Time
-            <select id="freshness">
-              <option value="auto">Auto</option>
-              <option value="any">Any time</option>
-              <option value="day">Past 24 hours</option>
-              <option value="week">Past week</option>
-              <option value="month">Past month</option>
-              <option value="year">Past year</option>
-            </select>
-          </label>
-          <label class="opt" title="Also searches up to 3 related queries. More results, more calls."><input type="checkbox" id="deep"> More results</label>
         </div>
 
         <div class="row composer-controls">
@@ -189,7 +178,7 @@
           </div>
         </div>
         <p id="notice" class="notice" role="alert"></p>
-        <div class="footnotes"><p class="privacy" id="privacy">API keys stay on your machine's server.</p></div>
+        <div class="footnotes"><p class="privacy" id="privacy"></p></div>
       </form>
     </footer>
   </div>

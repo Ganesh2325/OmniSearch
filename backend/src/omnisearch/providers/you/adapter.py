@@ -11,7 +11,7 @@ class YouAdapter(McpSearchAdapter):
     server_id = "you"
     base_info = ProviderInfo(
         id="you", name="You.com", category=ProviderCategory.SEMANTIC,
-        description="Web and news search over You.com's MCP server.",
+        description="Web and news search.",
         capabilities=frozenset({Capability.RAW_WEB_RESULTS, Capability.NEWS_SEARCH, Capability.FRESHNESS_FILTERING, Capability.PAGE_EXCERPTS}),
         docs_url="https://you.com/docs/agents/mcp-server", default_status=ProviderStatus.NOT_VERIFIED,
         max_results_limit=20,

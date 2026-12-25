@@ -2,7 +2,7 @@
 
 `[x]` = implemented and verified by the commands in `.kiro/steering/quality.md`. `[ ]` = not done. **Blocked** items need network access to package registries or provider documentation, which the build sandbox did not have (pip and npm returned 403, so FastAPI, SQLAlchemy, Next.js and React could not be installed or run).
 
-Verification at last update: `pytest` 306 passed, `ruff` clean, `mypy` clean (64 files), browser check 41/41. No live provider has been run from the build sandbox.
+Verification at last update: `pytest` 311 passed, `ruff` clean, `mypy` clean (64 files), browser check 49/49. No live provider has been run from the build sandbox.
 
 ## Phase 0: Audit and specification
 - [x] 0.1 Audit repository (empty, no commits). Greenfield.
@@ -55,6 +55,9 @@ Verification at last update: `pytest` 306 passed, `ruff` clean, `mypy` clean (64
 - [x] 2d.6 You.com over MCP; local `.env` key storage; key redaction and a committed-secret test.
 - [x] 2d.7 You.com logo added, redrawn from the image the owner supplied.
 - [x] 2d.8 Engines are checked on start and a successful search is remembered across restarts.
+- [x] 2d.9 Screen shows results only: no status pills, key or connector details; errors are plain and logged server-side.
+- [x] 2d.10 Comparison layout for any number of engines (checked with 5, 10 and 14); short previews with Show more.
+- [x] 2d.11 A link inside a notice is no longer turned into a search result.
 - [ ] 2d.5 **Needs network** Verify the four live servers.
 
 ## Phase 3: Search execution

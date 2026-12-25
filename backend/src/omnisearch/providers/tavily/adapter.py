@@ -11,7 +11,7 @@ class TavilyAdapter(McpSearchAdapter):
     server_id = "tavily"
     base_info = ProviderInfo(
         id="tavily", name="Tavily", category=ProviderCategory.SEMANTIC,
-        description="Agent-oriented web and news search over Tavily's MCP server. Works without a key at a fair-use limit.",
+        description="Web and news search for research.",
         capabilities=frozenset({Capability.RAW_WEB_RESULTS, Capability.NEWS_SEARCH, Capability.FRESHNESS_FILTERING, Capability.PAGE_EXCERPTS}),
         docs_url="https://docs.tavily.com/documentation/keyless", default_status=ProviderStatus.NOT_VERIFIED,
         max_results_limit=20,

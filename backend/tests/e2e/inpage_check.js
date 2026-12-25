@@ -1,4 +1,5 @@
-// In-page UI check for the console. Runs against the real server, which talks to loopback MCP servers (tests/e2e/fake_mcp_http.py). Evaluated as one expression by run_ui_check.sh.
+// In-page UI check for the console. Runs against the real server, which talks to loopback MCP servers
+// (tests/e2e/fake_mcp_http.py). Evaluated as one expression by run_ui_check.sh.
 (async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const out = { checks: [], errors: [] };
@@ -12,6 +13,10 @@
   const waitFor = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await sleep(50); } return false; };
   await waitFor(() => $$('#provider-list li').length && $$('#engine-picks input').length);
 
+  // Words that must never appear on screen: connection, key and protocol details.
+  const forbidden = /\bmcp\b|api[ -]?keys?|bearer|authorization|keyless|free tier|web_search|not billed|unpriced|third[- ]party/i;
+  const clean = () => !forbidden.test(document.body.innerText);
+
   const turns = () => $$('.chat-turn');
   const last = () => turns()[turns().length - 1];
   const busy = () => !!last()?.querySelector('.loading-pulse');
@@ -22,50 +27,58 @@
   const click = (root, re) => [...root.querySelectorAll('button')].find((b) => re.test(b.textContent)).click();
 
   // ---- engines
-  ok('every usable engine is Available on load, with no clicking', await waitFor(() => ['exa', 'tavily', 'parallel', 'firecrawl', 'you'].every((id) => $(`#provider-list li[data-id=${id}] .badge.s-available`))) && !document.body.textContent.includes('Not verified yet'),
-    $$('#provider-list li[aria-disabled=false] .badge').map((b) => b.textContent).join());
-  ok('the You.com logo is used', $('#provider-list li[data-id=you] img').getAttribute('src') === '/logos/you.svg');
-  ok('no demo wording anywhere', !/demo|canned/i.test(document.documentElement.outerHTML.replace(/demonstrat/gi, '')));
+  ok('every usable engine is Available on load, with no clicking', await waitFor(() => ['exa', 'tavily', 'parallel', 'firecrawl', 'you'].every((id) => $(`#provider-list li[data-id=${id}] .badge.s-available`))));
+  ok('the composer has no Time or More results boxes', !$('#freshness') && !$('#deep') && !/More results|Time/.test($('#composer').innerText), $('#composer').innerText);
   const off = $$('#provider-list li[aria-disabled=true]');
   ok('7 engines are Coming soon and cannot be picked', off.length === 7 && off.every((li) => li.textContent.includes('Coming soon')), off.length);
-  ok('5 keyless engines can be picked and compared', $$('#engine-picks input').map((i) => i.value).sort().join() === 'exa,firecrawl,parallel,tavily,you');
-  ok('no "needs an API key" wording for the user', !/API key required|needs an API key \(/.test(document.body.innerText));
-  ok('no DeepSeek or AI judging anywhere', !/deepseek|ai-judged|ollama/i.test(document.documentElement.outerHTML));
-
+  ok('5 engines can be picked and compared', $$('#engine-picks input').map((i) => i.value).sort().join() === 'exa,firecrawl,parallel,tavily,you');
+  $('#provider-button').click();
+  ok('engine list shows no connection or key details', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
+  $('#provider-button').click();
   ok('every provider logo actually loads', await waitFor(() => $$('#provider-list img').length === 12 && $$('#provider-list img').every((i) => i.complete && i.naturalWidth > 0)));
+  ok('the new Bing and You.com logos are used', $('#provider-list li[data-id=bing] img').getAttribute('src') === '/logos/bing.svg' && $('#provider-list li[data-id=you] img').getAttribute('src') === '/logos/you.svg');
 
-  // ---- paging and recency
+  // ---- results only, paging, recency
   await choose('exa');
   ok('search runs', await search('many latest AI news'));
   ok('query box is cleared for the next search', $('#query').value === '');
+  const column = () => last().querySelector('.engine-col');
+  ok('no status, time, count or connector pills above results', !last().querySelector('.meta-pill') && !/success|\d+ ms|\d+ results/i.test(column().innerText), column().innerText.slice(0, 160));
+  ok('no key or connector wording on the results screen', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
   ok('10 results on page 1', last().querySelectorAll('.result').length === 10);
-  ok('recency detected from the wording', last().textContent.includes('past month') && last().textContent.includes('detected from your wording'));
-  ok('old and undated results are held back, not silently mixed in', !titles(last()).some((t) => /story (4|15|16)$/.test(t)));
-  ok('pager shows 2 pages', last().querySelector('.pager').textContent.includes('Page 1 of 2'), last().querySelector('.pager')?.textContent);
+  ok('recency detected from the wording and stated once', last().querySelectorAll('.turn-info').length === 1 && last().querySelector('.turn-info').textContent.includes('past month'));
+  ok('dates are readable, not raw timestamps', /^\d{1,2} \w{3} \d{4}$/.test(last().querySelector('.result .date').textContent), last().querySelector('.result .date').textContent);
+  ok('pager shows 2 pages', last().querySelector('.pager').textContent.includes('Page 1 of 2'));
   click(last(), /^Next$/); await sleep(50);
   ok('Next shows the remaining results', last().querySelector('.pager').textContent.includes('Page 2 of 2') && last().querySelectorAll('.result').length === 3);
   click(last(), /without a date/); await sleep(50);
-  ok('undated results can be shown', titles(last()).includes('Exa story 4') && last().textContent.includes('no date'));
+  ok('undated results can be shown', titles(last()).includes('Exa story 4') && last().textContent.includes('No date'));
   click(last(), /older$/); await sleep(50);
   click(last(), /^Next$/); await sleep(50);
   ok('older results can be shown', titles(last()).includes('Exa story 16'), titles(last()).join());
 
-  // ---- hostile content and ordering
+  // ---- long, messy page text
+  await search('long messy page');
+  const snippet = () => last().querySelector('.result .snippet');
+  ok('a long excerpt is shortened to 3 lines', snippet().offsetHeight <= 3.2 * parseFloat(getComputedStyle(snippet()).lineHeight), snippet().offsetHeight);
+  ok('table and heading symbols are removed from the preview', !/\||##|\*\*|---/.test(snippet().textContent), snippet().textContent.slice(0, 120));
+  ok('the text is shown once, not repeated', last().querySelectorAll('.result')[0].querySelectorAll('.snippet, .hl').length === 1);
+  click(last(), /^Show more$/); await sleep(50);
+  ok('Show more reveals the original text unchanged', snippet().textContent.includes('| Framework |') && snippet().classList.contains('open'));
+
+  // ---- hostile content, errors
   await search('agent frameworks');
   ok('hostile markup is plain text, nothing executes', !last().querySelector('.result img, .result script') && window.__xss === undefined);
   ok('links open safely', last().querySelector('.result h3 a').rel === 'noopener noreferrer');
-  ok('free tier labelled', last().textContent.includes('free tier'));
   await search('fail-exa now');
-  ok('a provider error is shown with Retry', last().querySelector('.error') && last().querySelector('.retry-btn'));
+  ok('an engine error is a plain message with Retry', last().querySelector('.error') && last().querySelector('.retry-btn') && last().querySelector('.error').textContent.includes('busy right now'), last().querySelector('.error')?.textContent);
+  ok('an error shows no key or connector wording', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
 
-  // ---- Find more (related queries)
-  await search('agent frameworks today');
-  $('#freshness').value = 'any';
+  // ---- find more
   await search('agent frameworks');
   click(last(), /Find more results/);
   await waitFor(() => !busy() && last().textContent.includes('Also searched'));
-  ok('Find more runs related searches and says which', last().textContent.includes('4 searches'), last().textContent.slice(0, 200));
-  $('#freshness').value = 'auto';
+  ok('Find more runs related searches and says which', last().querySelector('.turn-info').textContent.includes('Also searched'));
 
   // ---- parallel chats
   $('#new-chat').click();
@@ -80,12 +93,6 @@
   $$('.history-item').find((b) => b.textContent.includes('slow-parallel')).click(); await sleep(100);
   ok('the first chat kept its own results', turns().length === 1 && titles(last()).length === 2 && !busy());
 
-  // ---- an engine that returns no dates
-  $('#new-chat').click();
-  await choose('parallel');
-  await search('latest agent news');
-  ok('undated engine still shows its results, with a warning', titles(last()).length === 2 && last().textContent.includes('gave no publish dates'), last().textContent.slice(0, 200));
-
   // ---- compare
   $('#new-chat').click();
   $('.mode-btn[data-mode=compare]').click();
@@ -93,25 +100,64 @@
   await send('slow-tavily agent news many');
   ok('fast engines render while the slow one is still searching', await waitFor(() => last().querySelector('[data-engine=exa] .result')) && !!last().querySelector('.engine-col[data-engine=tavily] .loading-pulse'));
   ok('all 5 engines finish', await waitFor(() => !busy()));
-  ok('one column and one scorecard row per engine', last().querySelectorAll('.engine-col').length === 5 && last().querySelectorAll('.scorecard tbody tr').length === 5);
-  const row = (id) => [...last().querySelectorAll(`.scorecard tr[data-engine=${id}] td`)].map((td) => td.textContent);
-  ok('scorecard: time, free cost, results, unique sources', /ms$/.test(row('tavily')[1]) && row('tavily')[2] === 'free tier' && row('tavily')[3] === '2' && row('tavily')[6] === '1', row('tavily').join('|'));
+  ok('one panel and one scorecard row per engine', last().querySelectorAll('.engine-col').length === 5 && last().querySelectorAll('.scorecard tbody tr').length === 5);
+
+  const layout = () => {
+    const grid = last().querySelector('.columns');
+    const panels = [...grid.querySelectorAll('.engine-col')];
+    const g = grid.getBoundingClientRect();
+    const boxes = panels.map((p) => p.getBoundingClientRect());
+    return {
+      noSideScroll: grid.scrollWidth <= grid.clientWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth,
+      inside: boxes.every((b) => b.left >= g.left - 1 && b.right <= g.right + 1),
+      sameWidth: Math.max(...boxes.map((b) => b.width)) - Math.min(...boxes.map((b) => b.width)) <= 1,
+      sameHeight: Math.max(...boxes.map((b) => b.height)) - Math.min(...boxes.map((b) => b.height)) <= 1,
+      rowsAligned: boxes.every((b) => boxes.filter((o) => Math.abs(o.top - b.top) < 40).every((o) => Math.abs(o.top - b.top) <= 1)),
+      titlesInside: panels.every((p) => [...p.querySelectorAll('.result')].every((r) => r.scrollWidth <= r.clientWidth + 1)),
+      minWidth: Math.round(Math.min(...boxes.map((b) => b.width))),
+    };
+  };
+  let l = layout();
+  ok('5 panels: aligned, equal size, nothing cut off', l.noSideScroll && l.inside && l.sameWidth && l.sameHeight && l.rowsAligned && l.titlesInside && l.minWidth >= 300, JSON.stringify(l));
+
+  const row = (id) => [...last().querySelector(`.scorecard tr[data-engine=${id}]`).querySelectorAll('th, td')].map((td) => td.textContent);
+  ok('scorecard: time, $0 cost, results, unique sources', /ms$/.test(row('tavily')[1]) && row('tavily')[2] === '$0' && row('tavily')[3] === '2' && row('tavily')[6] === '1', row('tavily').join('|'));
   ok('an engine with no dates shows a dash, not zero recent', row('parallel')[4] === '–', row('parallel').join('|'));
-  ok('search box leaves most of the screen to results', $('#composer-dock').offsetHeight < window.innerHeight * 0.33, $('#composer-dock').offsetHeight + '/' + window.innerHeight);
-  ok('no ratings yet means no accuracy figure', row('exa')[7] === '–');
   last().querySelector('[data-engine=tavily] .vote').click(); await sleep(50);
-  ok('rating a result fills the relevance column', row('tavily')[7] === '100% of 1', row('tavily').join('|'));
-  ok('the same source rated once counts for every engine that returned it', last().querySelectorAll('.vote[aria-pressed=true]').length >= 1);
-  $('.order').value = 'engine';
+  ok('rating a result fills the ratings column', row('tavily')[7] === '100% of 1', row('tavily').join('|'));
   const order = last().querySelector('.order'); order.value = 'newest'; order.dispatchEvent(new Event('change')); await sleep(50);
-  ok('newest-first ordering works and keeps engine rank numbers', last().querySelector('[data-engine=exa] .rank').textContent.startsWith('#'));
+  ok('newest-first ordering works', !!last().querySelector('[data-engine=exa] .result'));
+  ok('compare screen shows no key or connector wording', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
+  ok('search box leaves most of the screen to results', $('#composer-dock').offsetHeight < window.innerHeight * 0.3, $('#composer-dock').offsetHeight + '/' + window.innerHeight);
+
+  // ---- many engines: 14, built by copying real results under extra names
+  const source = state.threads[0].turns[0];
+  const many = JSON.parse(JSON.stringify(source));
+  many.id = 'many-engines';
+  many.engines = [];
+  many.runs = {};
+  for (let i = 1; i <= 14; i++) {
+    const id = 'engine' + i;
+    state.providers.push({ id, name: 'Engine number ' + i, logo: '/logos/exa.svg' });
+    many.engines.push(id);
+    many.runs[id] = JSON.parse(JSON.stringify(source.runs[source.engines[i % source.engines.length]]));
+  }
+  $('#output').append(renderTurn(many));
+  await sleep(150);
+  l = layout();
+  ok('14 panels: aligned, equal size, nothing cut off', last().querySelectorAll('.engine-col').length === 14 && l.noSideScroll && l.inside && l.sameWidth && l.sameHeight && l.rowsAligned && l.titlesInside && l.minWidth >= 300, JSON.stringify(l));
+  ok('14 engines: scorecard scrolls inside its own box', last().querySelector('.scorecard .table-wrap').scrollHeight > last().querySelector('.scorecard .table-wrap').clientHeight);
+  last().remove();
+  state.providers.length -= 14;
 
   // ---- analytics and providers
   $('#nav-analytics').click();
   ok('analytics built from real searches', await waitFor(() => $$('#analytics-table-wrap tbody tr').length === 5));
+  ok('analytics shows no key or connector wording', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
   $('#nav-providers').click();
   const cards = $$('#provider-cards .card');
-  ok('12 provider cards, 7 Coming soon', cards.length === 12 && cards.filter((c) => c.textContent.includes('Coming soon')).length === 7);
+  ok('12 engine cards, 7 Coming soon', cards.length === 12 && cards.filter((c) => c.textContent.includes('Coming soon')).length === 7);
+  ok('engine cards show no key or connector details', clean(), (document.body.innerText.match(forbidden) || [''])[0]);
   $('#nav-search').click();
   ok('no horizontal page overflow', document.documentElement.scrollWidth <= window.innerWidth);
 

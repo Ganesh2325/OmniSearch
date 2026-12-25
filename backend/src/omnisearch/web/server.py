@@ -30,7 +30,6 @@ from omnisearch.analysis.recency import WINDOW_DAYS, detect_window
 from omnisearch.analysis.recency import classify as classify_date
 from omnisearch.cli import DEFAULT_PRICING, load_credentials
 from omnisearch.domain.models import ErrorKind, ExecutionStatus, ProviderError, ProviderResponse, SearchRequest
-from omnisearch.mcp.adapter import McpSearchAdapter
 from omnisearch.mcp.config import McpConfig
 from omnisearch.orchestration.executor import ExecutorConfig, SearchExecutor
 from omnisearch.orchestration.quota import QuotaExceeded, QuotaManager, QuotaPolicy
@@ -74,14 +73,18 @@ class LoopRunner:
             self._thread.join(timeout=5)
 
 
-# Engines that cannot be used right now are shown as "coming soon" with a short reason.
-COMING_SOON_WHY = {
-    "google": "No free MCP connector yet: the pinned server needs a paid JoJ API key.",
-    "duckduckgo": "No free MCP connector yet: the pinned server needs a paid JoJ API key.",
-    "yahoo": "No Yahoo web-search MCP server yet. The server supplied only checks IP addresses.",
-    "brave": "No free MCP connector yet: Brave needs an API key.",
-    "bing": "Microsoft retired the Bing Search APIs.",
+PUBLIC_STATUS = {
+    "available": "Ready to search.",
+    "checking": "Checking…",
+    "not_verified": "Not checked yet.",
+    "coming_soon": "Coming soon.",
 }
+UNAVAILABLE = "Not available right now."
+
+
+def _log(text: str) -> None:
+    """Technical detail for whoever runs the server. Keys are already redacted by the MCP client and adapter."""
+    sys.stderr.write(text[:2000] + "\n")
 
 
 class ConsoleApp:
@@ -117,7 +120,9 @@ class ConsoleApp:
         async def check(adapter) -> None:
             before = self.tests.get(adapter.id)
             try:
-                ok, _, kind = await adapter.check_connection(self.credentials.get(adapter.id))
+                ok, message, kind = await adapter.check_connection(self.credentials.get(adapter.id))
+                if not ok:
+                    _log(f"[{adapter.id}] start-up check failed: {message}")
                 if self.tests.get(adapter.id) is before and not (ok and adapter.info.verify_by_search):
                     self.tests[adapter.id] = (ok, kind)  # a real search that finished meanwhile wins
             finally:
@@ -163,6 +168,9 @@ class ConsoleApp:
         """Record the execution and update the provider's verified state from what really happened."""
         c = response_view(resp, self.book)["cost"]
         self.telemetry.record(resp, CostInfo(c["amount_usd"], c["basis"]), mode, compare_id)
+        if not resp.ok and resp.status != ExecutionStatus.SKIPPED:
+            raw = resp.provider_data.get("raw_output")
+            _log(f"[{resp.provider}] {resp.error_message}" + (f"\n  server output: {raw}" if raw else ""))
         if resp.status == ExecutionStatus.SUCCESS:
             self.tests[resp.provider] = (True, None)
         elif resp.error_kind in (ErrorKind.AUTH, ErrorKind.UPSTREAM, ErrorKind.NETWORK, ErrorKind.TIMEOUT, ErrorKind.NO_SEARCH_TOOL):
@@ -176,21 +184,15 @@ class ConsoleApp:
             tested = self.tests.get(a.id)
             if usable:
                 state = ConnectionState(a.id in self.credentials, tested[0] if tested else None, tested[1] if tested else None)
-                view = self.registry.status(a.id, state)
-                status, detail = view.status.value, view.detail
+                status = self.registry.status(a.id, state).status.value
                 if a.id in self.checking and status != "available":
-                    status, detail = "checking", "Checking the connection…"
+                    status = "checking"
             else:
-                status, detail = "coming_soon", COMING_SOON_WHY.get(a.id, "Not built yet.")
-            mcp = isinstance(a, McpSearchAdapter) and a.executable
+                status = "coming_soon"
             out.append({
                 "id": a.id, "name": a.info.name, "category": a.info.category.value, "description": a.info.description,
                 "capabilities": sorted(c.value for c in a.info.capabilities) if usable else [],
-                "status": status, "status_detail": detail, "executable": usable,
-                "has_key": a.id in self.credentials, "keyless": a.info.credential_optional,
-                "transport": ("mcp" if mcp else "api") if usable else None,
-                "mcp_host": urlsplit(a.server.url or "").hostname if usable and isinstance(a, McpSearchAdapter) else None,
-                "third_party": a.info.third_party and usable, "docs_url": a.info.docs_url, "logo": logo_url(a.id),
+                "status": status, "status_detail": PUBLIC_STATUS.get(status, UNAVAILABLE), "executable": usable, "logo": logo_url(a.id),
             })
         return {"providers": out}
 
@@ -276,12 +278,14 @@ class ConsoleApp:
         pid = self._provider_id(body.get("provider"))
         adapter = self.registry.get(pid)
         if not self._usable(adapter):
-            return {"ok": False, "message": "Coming soon. " + COMING_SOON_WHY.get(pid, "Not built yet.")}
+            return {"ok": False, "message": PUBLIC_STATUS["coming_soon"]}
         ok, message, kind = self.runner.run(adapter.check_connection(self.credentials.get(pid)))  # type: ignore[arg-type]
-        if ok and adapter.info.verify_by_search:
-            return {"ok": ok, "message": message}  # reachability alone must not mark it Available
+        if not ok:
+            _log(f"[{pid}] {message}")
+        elif adapter.info.verify_by_search:
+            return {"ok": ok, "message": "Reachable. Run a search to confirm."}  # reachability alone must not mark it ready
         self.tests[pid] = (ok, kind)
-        return {"ok": ok, "message": message}
+        return {"ok": ok, "message": PUBLIC_STATUS["available"] if ok else UNAVAILABLE}
 
     def analytics(self, query: dict[str, str]) -> dict:
         days = query.get("days", "")

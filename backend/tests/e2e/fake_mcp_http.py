@@ -50,6 +50,9 @@ def make_servers() -> dict[str, FakeMcpServer]:
         q = str(args)
         if "fail-exa" in q:
             return text_result("Rate limit exceeded", is_error=True)
+        if "messy" in q:
+            body = "## Quick answer **LangGraph** | Framework | Languages | | --- | --- | " + "A very long excerpt about agent frameworks and orchestration. " * 40
+            return text_result(json.dumps({"results": [{"title": "A long page", "url": "https://long.example.com/a", "text": body, "highlights": [body]}]}))
         if "many" in q:
             return text_result(_listing("Exa", 16))
         return text_result(EXA_TEXT)

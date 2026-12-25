@@ -9,11 +9,12 @@ A unified search workspace: pick a search provider in the composer, run a query,
 | Exa, Tavily, Parallel, Firecrawl, You.com | Searched through their hosted MCP servers. **No API key needed** (free, rate limited). Your own keys are optional. Not yet verified against the live servers from the build sandbox. |
 | Google, DuckDuckGo, Yahoo, Brave, Bing, xAI, OpenAI | Shown as **Coming soon** |
 
-- **One engine** or **Compare engines**: the same query goes to every ticked engine at once, each column filling as it answers.
+- **One engine** or **Compare engines:** the same query goes to every ticked engine at once, each panel filling as it answers.
+- **Layout:** equal-sized panels that wrap onto new rows, each scrolling on its own, so any number of engines fits.
 - **Parallel chats:** start a new search while others are still running.
-- **Recent results:** words like "latest" or "news" apply a past-month filter (choose it under *Time*). Results without a date are never called recent.
-- **More data:** *More results* (or *Find more results*) also runs up to 3 related queries. Results are paged 10 at a time.
-- **Scorecard:** time, cost, result count, recent and newest dates, sources only that engine found, and your relevance ratings. No single "winner" is declared.
+- **Recent results:** words like "latest" or "news" limit results to recent ones. Results without a date are never called recent.
+- **Scorecard:** time, cost, result count, dates, sources only that engine found and your relevance ratings.
+- **No technical details on screen:** connection, key and protocol messages appear only in the terminal running the server.
 
 ## Run it
 
@@ -56,7 +57,7 @@ On start the console connects to each usable engine and lists its tools (no quer
 python3 -m omnisearch.cli mcp tools tavily      # what the server really offers
 ```
 
-Send that output with the error message, or the "raw output" shown under the failed result.
+The screen shows only a plain message. The full reason, with any key removed, is printed in the terminal running the console; send that with the output above.
 
 ## Command line
 
@@ -74,7 +75,7 @@ cd backend
 python3 -m pytest tests -q              # no network
 ruff check src tests
 python3 -m mypy src --ignore-missing-imports
-tests/e2e/run_ui_check.sh               # 41 browser checks against a loopback MCP server (needs Chromium + agent-browser)
+tests/e2e/run_ui_check.sh               # 49 browser checks against a loopback MCP server (needs Chromium + agent-browser)
 ```
 
 ## Documents

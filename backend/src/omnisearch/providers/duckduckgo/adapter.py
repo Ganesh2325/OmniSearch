@@ -9,7 +9,7 @@ class DuckDuckGoAdapter(McpSearchAdapter):
     server_id = "duckduckgo"
     base_info = ProviderInfo(
         id="duckduckgo", name="DuckDuckGo", category=ProviderCategory.TRADITIONAL,
-        description="DuckDuckGo results through the JoJ API MCP server (third party). Needs a JoJ API key; calls are billed by JoJ.",
+        description="DuckDuckGo web search results.",
         capabilities=frozenset({Capability.RAW_WEB_RESULTS}),
         docs_url="https://jojapi.com/hub/api/duckduckgo",
         default_status=ProviderStatus.LIMITED_CAPABILITY,

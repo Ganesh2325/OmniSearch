@@ -15,3 +15,6 @@ OmniSearch is a unified search workspace. The user picks a search provider in th
 
 ## Provider status of record
 See `docs/provider-research.md`. Update it whenever an integration's verification state changes.
+
+- The screen never shows API keys, connector or protocol details (MCP, tool names, hosts, raw server messages). Errors are plain sentences; details go to the server log.
+- Comparison layouts must stay aligned with any number of engines.

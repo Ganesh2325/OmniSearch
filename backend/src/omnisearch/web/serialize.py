@@ -8,6 +8,21 @@ from omnisearch.analysis.compare import Comparison, canonical_url
 from omnisearch.domain.models import ProviderResponse
 from omnisearch.pricing.book import PriceBook
 
+# The screen never shows connection, key or protocol details. Full messages go to the server's terminal.
+PUBLIC_ERRORS = {
+    "rate_limit": "This engine is busy right now. Please try again in a moment.",
+    "timeout": "This engine took too long to answer. Please try again.",
+    "bad_request": "This engine could not run that search. Try rewording it.",
+    "not_configured": "This engine is not available yet.",
+    "unsupported": "This engine is not available yet.",
+    "no_search_tool": "This engine is not available yet.",
+}
+PUBLIC_ERROR_DEFAULT = "This engine could not complete the search. Please try again later."
+
+
+def public_error(kind: str | None) -> str | None:
+    return PUBLIC_ERRORS.get(kind, PUBLIC_ERROR_DEFAULT) if kind else None
+
 
 def cost_view(book: PriceBook, resp: ProviderResponse) -> dict[str, Any]:
     if resp.usage.requests == 0:
@@ -31,7 +46,7 @@ def response_view(resp: ProviderResponse, book: PriceBook) -> dict[str, Any]:
         "response_type": resp.response_type.value,
         "status": resp.status.value,
         "error_kind": resp.error_kind.value if resp.error_kind else None,
-        "error_message": resp.error_message,
+        "error_message": public_error(resp.error_kind.value) if resp.error_kind else None,
         "results": [
             {"canonical_url": canonical_url(r.url), "rank": r.rank, "title": r.title, "url": r.url, "display_url": r.display_url, "snippet": r.snippet, "published_at": r.published_at,
              "favicon_url": r.favicon_url, "source_domain": r.source_domain, "highlights": r.highlights, "score": r.score, "metadata": r.metadata}
@@ -43,7 +58,6 @@ def response_view(resp: ProviderResponse, book: PriceBook) -> dict[str, Any]:
         "metrics": {"latency_ms": resp.metrics.latency_ms, "result_count": resp.metrics.result_count, "attempts": resp.metrics.attempts},
         "cost": cost_view(book, resp),
         "next_page": resp.next_page,
-        "provider_data": resp.provider_data,
     }
 
 

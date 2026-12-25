@@ -9,7 +9,7 @@ class GoogleAdapter(McpSearchAdapter):
     server_id = "google"
     base_info = ProviderInfo(
         id="google", name="Google Search", category=ProviderCategory.TRADITIONAL,
-        description="Google results through the JoJ API MCP server (third party). Needs a JoJ API key; calls are billed by JoJ.",
+        description="Google web search results.",
         capabilities=frozenset({Capability.RAW_WEB_RESULTS}),
         docs_url="https://jojapi.com/hub/api/googlesearch-api",
         default_status=ProviderStatus.INTEGRATION_RESTRICTED,

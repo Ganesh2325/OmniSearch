@@ -352,14 +352,25 @@ def parse_tool_result(result: dict[str, Any], max_results: int, json_only: bool 
         found = _build_payload(payload, max_results)
         if found and (not best or _with_text(found) > _with_text(best)):
             best = found
-    joined = "\n\n".join(texts)
-    if not _with_text(best):  # structured data may hold only links while the text carries the snippets
+    prose = [t for t in texts if _decode_json(t) is None]
+    if not _with_text(best):  # structured data may hold only links while plain text carries the snippets
         for finder in (_from_key_value_text, _from_markdown):
-            found = _build(finder(joined), max_results)
+            found = _build(finder("\n\n".join(prose)), max_results)
             if found and (not best or _with_text(found) > _with_text(best)):
                 best = found
+        if best and all(r.title == r.url and not r.snippet for r in best) and classify_message(" ".join(prose)) != ErrorKind.UPSTREAM:
+            best = []  # a notice that merely mentions a link ("sign up at ...") is not a result
     if best:
         return best
+    decoded = [v for v in (_decode_json(t) for t in texts) if v is not None] + payloads
+    for payload in decoded:
+        message = _error_envelope(payload)
+        if message:
+            kind = classify_message(message)
+            raise ProviderError(kind, f"The search service returned an error: {message}", retryable=kind == ErrorKind.RATE_LIMIT)
+    if any(_has_empty_result_list(p) for p in decoded):
+        return []
+    joined = "\n\n".join(texts)
     if len(joined) < 300 and _NO_RESULTS.search(joined):
         return []  # the server said, in so many words, that nothing matched
     raise _unreadable(result)
