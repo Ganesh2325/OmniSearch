@@ -23,7 +23,7 @@ EOF
 python3 -m tests.e2e.fake_mcp_http "$MCP_PORT" > "$WORK/mcp.log" 2>&1 &
 MCP_PID=$!
 env -u OMNISEARCH_KEY_BRAVE -u OMNISEARCH_KEY_JOJAPI -u OMNISEARCH_KEY_TAVILY -u OMNISEARCH_KEY_EXA -u OMNISEARCH_KEY_PARALLEL -u OMNISEARCH_KEY_FIRECRAWL \
-  OMNISEARCH_MCP_CONFIG="$WORK/mcp.json" OMNISEARCH_ALLOW_LOOPBACK_MCP=1 OMNISEARCH_DB="$WORK/telemetry.sqlite3" OMNISEARCH_OLLAMA_URL="http://127.0.0.1:$MCP_PORT" \
+  OMNISEARCH_MCP_CONFIG="$WORK/mcp.json" OMNISEARCH_ALLOW_LOOPBACK_MCP=1 OMNISEARCH_DB="$WORK/telemetry.sqlite3" \
   python3 -m omnisearch.web --port "$PORT" > "$WORK/console.log" 2>&1 &
 SRV=$!
 trap 'kill $SRV $MCP_PID 2>/dev/null; rm -rf "$WORK"' EXIT

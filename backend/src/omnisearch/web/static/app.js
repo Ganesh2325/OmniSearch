@@ -441,5 +441,4 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-loadLlmStatus();
 loadProviders().catch((e) => $("output").replaceChildren(h("div", { class: "error" }, "Could not load providers: " + e.message)));

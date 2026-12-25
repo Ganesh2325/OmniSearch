@@ -83,23 +83,7 @@ def make_http_server(servers: dict[str, FakeMcpServer], port: int = 0) -> Thread
         def log_message(self, *a):
             pass
 
-        def _json(self, payload):
-            raw = json.dumps(payload).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-
-        def do_GET(self):
-            self._json({"models": [{"name": "deepseek-r1:8b"}]})  # fake Ollama /api/tags
-
         def do_POST(self):
-            if self.path == "/api/chat":  # fake Ollama
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-                grading = "grade" in body["messages"][0]["content"]
-                answer = {"grades": {str(i): 2 for i in range(1, 31)}} if grading else {"queries": ["agents release notes", "agents research"]}
-                return self._json({"message": {"content": "<think>x</think>" + json.dumps(answer)}})
             srv = servers.get(self.path)
             if srv is None:
                 self.send_response(404)

@@ -1,22 +1,18 @@
-"""Parallel chats, recency, date filters, Deep search and the local DeepSeek client. All servers are fakes."""
+"""Parallel chats, recency, date filters, related queries. All servers are fakes."""
 
-import json
 import threading
 from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
 
+from omnisearch.analysis.expand import template_queries
 from omnisearch.analysis.recency import classify, detect_window, parse_published
-from omnisearch.domain.models import ErrorKind, ProviderError
-from omnisearch.llm.deepseek import DeepSeek
-from omnisearch.llm.expand import template_queries
 from omnisearch.mcp.adapter import build_arguments
 from omnisearch.mcp.client import ToolInfo
 from omnisearch.mcp.config import McpConfig, McpServerConfig
 from omnisearch.orchestration.executor import ExecutorConfig
 from omnisearch.orchestration.retry import RetryPolicy
-from omnisearch.providers.base import HttpResponse
 from omnisearch.providers.registry import ProviderRegistry
 from omnisearch.telemetry import Telemetry
 from omnisearch.web.server import serve
@@ -91,39 +87,7 @@ def test_tavily_keyless_header_is_sent_only_without_a_key():
     assert "X-Tavily-Access-Mode" not in server.requests[0].headers
 
 
-# ---------------- DeepSeek via Ollama ----------------
-def ollama(models=("deepseek-r1:8b",), reply=None):
-    async def chat(req):
-        content = "<think>reasoning</think>" + json.dumps(reply)
-        return HttpResponse(200, {}, json.dumps({"message": {"content": content}}).encode())
-
-    tags = HttpResponse(200, {}, json.dumps({"models": [{"name": m} for m in models]}).encode())
-    return FakeTransport({"http://127.0.0.1:11434/api/tags": tags, "http://127.0.0.1:11434/api/chat": chat})
-
-
-def test_deepseek_status_expand_and_judge():
-    d = DeepSeek(ollama(reply={"queries": ["AI model releases", "AI policy news", "AI model releases"]}))
-    assert run(d.status())["model"] == "deepseek-r1:8b"
-    assert run(d.expand("latest AI news", TODAY)) == ["AI model releases", "AI policy news"]
-    j = DeepSeek(ollama(reply={"grades": {"1": 3, "2": 9}}))
-    assert run(j.judge("q", [{"title": "a"}, {"title": "b"}, {"title": "c"}])) == [3, None, None]  # out of range and missing are not invented
-
-
-def test_deepseek_missing_model_or_server_is_reported():
-    assert run(DeepSeek(ollama(models=("llama3",))).status())["available"] is False
-
-    async def refused(req):
-        raise ProviderError(ErrorKind.NETWORK, "refused")
-
-    state = run(DeepSeek(FakeTransport({"http://127.0.0.1:11434": refused})).status())
-    assert state["available"] is False and "ollama pull" in state["detail"]
-
-
-def test_deepseek_refuses_remote_hosts():
-    with pytest.raises(ValueError):
-        DeepSeek(FakeTransport(), base_url="http://ollama.example.com:11434")
-
-
+# ---------------- related queries ----------------
 def test_template_queries_are_dated_and_distinct():
     q = template_queries("latest AI news", TODAY)
     assert len(set(q)) == 3 and q[0] == "latest AI news December 2026"
@@ -131,7 +95,7 @@ def test_template_queries_are_dated_and_distinct():
 
 # ---------------- web console ----------------
 class DatedRig(Rig):
-    def __init__(self, llm=None):
+    def __init__(self):
         super().__init__()
         self.close()
         text = ("Title: New\nURL: https://n.example/new\nPublished: " + date.today().isoformat() + "\n\n"
@@ -139,7 +103,7 @@ class DatedRig(Rig):
         self.exa = FakeMcpServer(handlers={"web_search": lambda a: text_result(text)})
         self.transport = FakeTransport({EXA: self.exa})
         cfg = McpConfig({"exa": McpServerConfig(id="exa", url=EXA, keyless=True, search_tools=("web_search",))})
-        self.httpd = serve("127.0.0.1", 0, env={}, mcp_config=cfg, transport=self.transport, telemetry=Telemetry(":memory:"), llm=llm,
+        self.httpd = serve("127.0.0.1", 0, env={}, mcp_config=cfg, transport=self.transport, telemetry=Telemetry(":memory:"),
                            executor_config=ExecutorConfig(timeout_per_provider=5, retry=RetryPolicy(max_attempts=1)))
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.port = self.httpd.server_address[1]
@@ -147,7 +111,7 @@ class DatedRig(Rig):
 
 @pytest.fixture
 def dated():
-    r = DatedRig(llm=DeepSeek(ollama(reply={"grades": {"1": 2}})))
+    r = DatedRig()
     yield r
     r.close()
 
@@ -171,12 +135,10 @@ def test_related_queries_run_together_and_merge_without_duplicates(dated):
     assert dated.j("POST", "/api/search", {"provider": "exa", "query": "q", "compare_id": "../x"})[0] == 400
 
 
-def test_judge_and_expand_endpoints(dated):
-    _, d = dated.j("POST", "/api/judge", {"query": "q", "items": [{"title": "t", "snippet": "s"}]})
-    assert d["grades"] == [2] and "not ground truth" in d["note"]
-    assert dated.j("POST", "/api/judge", {"query": "q", "items": []})[0] == 400
-    _, e = dated.j("POST", "/api/expand", {"query": "agents"})  # fake model returns no "queries": fall back, and say so
-    assert len(e["queries"]) == 3 and e["source"].startswith("templates")
+def test_expand_endpoint_returns_template_queries(dated):
+    _, e = dated.j("POST", "/api/expand", {"query": "agents"})
+    assert len(e["queries"]) == 3 and all(q.startswith("agents ") for q in e["queries"])
+    assert dated.j("POST", "/api/expand", {"query": ""})[0] == 400
 
 
 def test_many_parallel_searches_on_one_engine_all_succeed(dated):

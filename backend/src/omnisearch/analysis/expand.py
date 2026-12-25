@@ -1,4 +1,4 @@
-"""Related queries used by "Deep search" when no local model is available. Plain templates, shown to the user."""
+"""Related queries used by "More results". Plain templates, shown to the user."""
 
 from __future__ import annotations
 

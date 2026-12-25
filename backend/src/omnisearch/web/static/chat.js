@@ -1,12 +1,12 @@
 "use strict";
 // Chats: single and compare searches that run in parallel, paging, recency, ratings and the scorecard.
 // Loaded before app.js; it only declares things, and uses app.js helpers (h, $, state, api) when called.
-// Provider and model text is untrusted and is only ever inserted as text nodes.
+// Provider text is untrusted and is only ever inserted as text nodes.
 
 const PAGE_SIZE = 10;
 const STORAGE_RATINGS = "omnisearch_ratings_v1";
 const WINDOW_LABEL = { day: "past 24 hours", week: "past week", month: "past month", year: "past year" };
-const chat = { mode: "single", picks: null, running: new Map(), llm: { available: false, detail: "" } };
+const chat = { mode: "single", picks: null, running: new Map() };
 
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -118,17 +118,6 @@ function setMode(mode) {
   else renderPrivacy(byId(state.selected));
 }
 
-async function loadLlmStatus() {
-  try {
-    chat.llm = await api("/api/llm");
-  } catch {
-    chat.llm = { available: false, detail: "Could not check DeepSeek." };
-  }
-  $("llm-status").textContent = chat.llm.available
-    ? "DeepSeek is running locally (" + chat.llm.model + ")."
-    : "Deep search uses simple related queries. " + chat.llm.detail;
-}
-
 // ---------- running searches ----------
 async function submit(e) {
   e.preventDefault();
@@ -149,8 +138,8 @@ async function submit(e) {
   }
   const turn = {
     id: newId(), query, mode: compare ? "compare" : "single", engines, freshness: $("freshness").value,
-    deep: $("deep").checked, queries: [], querySource: "", compareId: compare ? newId() : null, order: "engine",
-    judged: {}, judgeNote: "", runs: Object.fromEntries(engines.map((id) => [id, { state: "pending", page: 0 }])),
+    deep: $("deep").checked, queries: [], compareId: compare ? newId() : null, order: "engine",
+    runs: Object.fromEntries(engines.map((id) => [id, { state: "pending", page: 0 }])),
   };
   thread.turns.push(turn);
   $("welcome-hero").hidden = true;
@@ -181,9 +170,8 @@ async function addRelatedQueries(turn, signal) {
   try {
     const d = await api("/api/expand", { query: turn.query }, signal);
     turn.queries = d.queries;
-    turn.querySource = d.source;
   } catch (e) {
-    if (e.name !== "AbortError") turn.querySource = "could not create related queries: " + e.message;
+    if (e.name !== "AbortError") showNotice("Could not create related queries: " + e.message);
   }
 }
 
@@ -277,11 +265,9 @@ function resultCard(turn, item, rating) {
     b.addEventListener("click", () => rate(turn, item, value));
     return b;
   };
-  const grade = turn.judged[item.canonical_url];
   return h("article", { class: "result" },
     h("div", { class: "dom" }, h("span", { class: "rank" }, "#" + item.provider_rank), h("span", {}, item.source_domain || item.display_url || ""),
-      item.published_at ? h("span", {}, "· " + item.published_at) : h("span", {}, "· no date"),
-      grade != null ? h("span", { class: "ai-grade" }, "AI-judged " + grade + "/3") : null),
+      item.published_at ? h("span", {}, "· " + item.published_at) : h("span", {}, "· no date")),
     h("h3", {}, title),
     item.snippet ? h("p", {}, item.snippet) : null,
     ...(item.highlights || []).filter((x) => x !== item.snippet).slice(0, 2).map((x) => h("div", { class: "hl" }, x)),
@@ -390,14 +376,12 @@ function scoreRows(turn, ratings) {
     const d = run.data;
     const dates = d.results.map((r) => publishedMs(r.published_at)).filter((t) => t != null);
     const rated = d.results.map((r) => ratings[ratingKey(turn, r)]).filter((v) => v != null);
-    const graded = d.results.slice(0, 10).map((r) => turn.judged[r.canonical_url]).filter((g) => g != null);
     return Object.assign(row, {
       ms: d.metrics.total_ms, cost: d.cost.amount_usd, results: d.results.length,
       unique: [...urls[id]].filter((u) => done.every((o) => o === id || !urls[o].has(u))).length,
       recent: d.window && dates.length ? d.results.filter((r) => r.recency === "recent").length : null,
       newest: dates.length ? Math.max(...dates) : null,
       yours: rated.length ? rated.reduce((a, b) => a + b, 0) / rated.length : null, rated: rated.length,
-      ai: graded.length ? graded.reduce((a, b) => a + b, 0) / graded.length : null,
     });
   });
 }
@@ -410,7 +394,6 @@ const SCORE_COLUMNS = [
   { key: "newest", label: "Newest date", fmt: (r) => new Date(r.newest).toISOString().slice(0, 10) },
   { key: "unique", label: "Only here", fmt: (r) => r.unique },
   { key: "yours", label: "Relevant (your ratings)", fmt: (r) => Math.round(r.yours * 100) + "% of " + r.rated },
-  { key: "ai", label: "AI-judged (top 10, of 3)", fmt: (r) => r.ai.toFixed(1) },
 ];
 
 function scorecard(turn, ratings) {
@@ -428,38 +411,10 @@ function scorecard(turn, ratings) {
       ...(r.ms == null
         ? [h("td", { colspan: SCORE_COLUMNS.length }, r.state === "pending" ? "searching…" : r.state)]
         : SCORE_COLUMNS.map((c) => h("td", { class: best[c.key] != null && r[c.key] === best[c.key] ? "best" : null }, r[c.key] == null ? "–" : c.fmt(r))))))));
-  const judge = h("button", { type: "button", class: "judge-btn", disabled: !chat.llm.available || finished < turn.engines.length }, "Judge relevance with DeepSeek");
-  judge.addEventListener("click", () => judgeTurn(turn, judge));
   return h("div", { class: "scorecard" },
     h("h4", {}, "Comparison (" + finished + " of " + turn.engines.length + " engines finished)"),
     h("div", { class: "table-wrap" }, table),
-    h("p", { class: "note" }, "Highlighted cells are the best value in that column only; speed or volume does not mean accuracy. Rate results below to measure relevance yourself."),
-    judge, chat.llm.available ? null : h("span", { class: "note" }, " Needs DeepSeek running locally."),
-    turn.judgeNote ? h("p", { class: "note" }, turn.judgeNote) : null);
-}
-
-async function judgeTurn(turn, button) {
-  const unique = new Map();
-  for (let i = 0; i < 10; i++) {
-    for (const id of turn.engines) {
-      const item = turn.runs[id].data?.results[i];
-      if (item && unique.size < 30 && !unique.has(item.canonical_url)) unique.set(item.canonical_url, item);
-    }
-  }
-  if (!unique.size) return;
-  button.disabled = true;
-  button.textContent = "DeepSeek is judging…";
-  try {
-    const d = await api("/api/judge", { query: turn.query, items: [...unique.values()].map((r) => ({ title: r.title, snippet: r.snippet })) });
-    [...unique.keys()].forEach((url, i) => {
-      if (d.grades[i] != null) turn.judged[url] = d.grades[i];
-    });
-    turn.judgeNote = d.note;
-  } catch (e) {
-    turn.judgeNote = e.message;
-  }
-  saveThreads();
-  refreshTurn(turn);
+    h("p", { class: "note" }, "Highlighted cells are the best value in that column only; speed or volume does not mean accuracy. Rate results below to measure relevance yourself."));
 }
 
 // ---------- a turn ----------
@@ -475,7 +430,7 @@ function renderTurn(turn) {
     refreshTurn(turn);
   });
   const answer = h("div", { class: "assistant-msg" });
-  if (turn.queries.length) answer.append(h("p", { class: "note" }, "Also searched (" + turn.querySource + "): " + turn.queries.join(" · ")));
+  if (turn.queries.length) answer.append(h("p", { class: "note" }, "Also searched: " + turn.queries.join(" · ")));
   answer.append(h("div", { class: "turn-tools" }, order));
   if (turn.mode === "compare") answer.append(scorecard(turn, ratings));
   answer.append(h("div", { class: turn.mode === "compare" ? "columns" : "single" }, ...turn.engines.map((id) => engineColumn(turn, id, ratings))));

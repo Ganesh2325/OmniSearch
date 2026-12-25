@@ -98,4 +98,3 @@ Check live: `mcp tools google`, `mcp tools duckduckgo`, `mcp tools yahoo`, then 
 - Google and DuckDuckGo pins (JoJ API) need a paid key, so they show "Coming soon". Setting `OMNISEARCH_KEY_JOJAPI` still enables them.
 - Yahoo is disabled: the owner saw the supplied server list only `validate_ip`.
 - Date filters are passed to a server only when its tool declares one (`tbs`, `time_range`, `freshness`, `startPublishedDate`, ...). Every result is also checked locally against its reported date.
-- DeepSeek runs through Ollama's `/api/tags` and `/api/chat`. Tested against a fake, never against a real Ollama.

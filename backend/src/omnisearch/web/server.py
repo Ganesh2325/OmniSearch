@@ -25,12 +25,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from omnisearch.analysis.compare import compare_responses
+from omnisearch.analysis.expand import template_queries
 from omnisearch.analysis.recency import WINDOW_DAYS, detect_window
 from omnisearch.analysis.recency import classify as classify_date
 from omnisearch.cli import DEFAULT_PRICING, load_credentials
 from omnisearch.domain.models import ErrorKind, ExecutionStatus, ProviderError, ProviderResponse, SearchRequest
-from omnisearch.llm.deepseek import DeepSeek
-from omnisearch.llm.expand import template_queries
 from omnisearch.mcp.adapter import McpSearchAdapter
 from omnisearch.mcp.config import McpConfig
 from omnisearch.orchestration.executor import ExecutorConfig, SearchExecutor
@@ -48,7 +47,6 @@ STATIC = Path(__file__).parent / "static"
 MAX_BODY = 64 * 1024
 MAX_QUERY = 500
 MAX_EXTRA_QUERIES = 3
-MAX_JUDGE_ITEMS = 30
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
 
@@ -94,7 +92,6 @@ class ConsoleApp:
         transport: Transport | None = None,
         telemetry: Telemetry | None = None,
         executor_config: ExecutorConfig | None = None,
-        llm: DeepSeek | None = None,
     ) -> None:
         transport = transport or UrllibTransport()
         self.registry = ProviderRegistry(transport, mcp_config)
@@ -102,7 +99,6 @@ class ConsoleApp:
         self.executor = SearchExecutor(self.registry, config=executor_config)
         self.book = PriceBook.from_file(pricing_file)
         self.telemetry = telemetry or Telemetry()
-        self.llm = llm or DeepSeek(transport)
         self.quota = QuotaManager(QuotaPolicy(max_requests_per_minute=120, max_requests_per_day=3000))
         self._quota_lock = threading.Lock()
         self.runner = LoopRunner()
@@ -237,30 +233,8 @@ class ConsoleApp:
             self._observe(r, "compare", cid)
         return {"responses": [response_view(r, self.book) for r in responses], "comparison": comparison_view(compare_responses(responses))}
 
-    def llm_status(self) -> dict:
-        return self.runner.run(self.llm.status())
-
     def expand(self, body: dict) -> dict:
-        query = self._query(body.get("query"))
-
-        async def go():
-            if (await self.llm.status())["available"]:
-                try:
-                    return {"queries": await self.llm.expand(query), "source": "DeepSeek (local)"}
-                except ProviderError:
-                    pass
-            return {"queries": template_queries(query), "source": "templates (DeepSeek not available)"}
-
-        return self.runner.run(go())
-
-    def judge(self, body: dict) -> dict:
-        query = self._query(body.get("query"))
-        items = body.get("items")
-        if not isinstance(items, list) or not 1 <= len(items) <= MAX_JUDGE_ITEMS or not all(isinstance(i, dict) for i in items):
-            raise BadRequest(f"items must be 1 to {MAX_JUDGE_ITEMS} results")
-        clean = [{"title": str(i.get("title", "")), "snippet": str(i.get("snippet") or "")} for i in items]
-        grades = self.runner.run(self.llm.judge(query, clean))
-        return {"grades": grades, "note": "AI-judged by a local DeepSeek model. An opinion, not ground truth."}
+        return {"queries": template_queries(self._query(body.get("query")))}
 
     def recommend(self, body: dict) -> dict:
         query = self._query(body.get("query"), "Enter a problem statement")
@@ -370,8 +344,6 @@ def make_handler(app: ConsoleApp):
                 return self._json(404, {"error": "Not found"})
             if parts.path == "/api/providers":
                 return self._json(200, app.providers())
-            if parts.path == "/api/llm":
-                return self._json(200, app.llm_status())
             if parts.path == "/api/analytics":
                 from urllib.parse import parse_qsl
                 return self._json(200, app.analytics(dict(parse_qsl(parts.query))))
@@ -384,7 +356,7 @@ def make_handler(app: ConsoleApp):
             if not self._host_ok():
                 return
             routes = {"/api/search": app.search, "/api/compare": app.compare, "/api/recommend": app.recommend, "/api/providers/test": app.test_connection, "/api/analytics/clear": app.clear_analytics,
-                      "/api/expand": app.expand, "/api/judge": app.judge}
+                      "/api/expand": app.expand}
             fn = routes.get(urlsplit(self.path).path)
             if fn is None:
                 return self._json(404, {"error": "Not found"})

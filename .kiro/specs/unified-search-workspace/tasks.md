@@ -2,7 +2,7 @@
 
 `[x]` = implemented and verified by the commands in `.kiro/steering/quality.md`. `[ ]` = not done. **Blocked** items need network access to package registries or provider documentation, which the build sandbox did not have (pip and npm returned 403, so FastAPI, SQLAlchemy, Next.js and React could not be installed or run).
 
-Verification at last update: `pytest` 291 passed, `ruff` clean, `mypy` clean (62 files), browser check 39/39. No live provider or real Ollama has been run from the build sandbox.
+Verification at last update: `pytest` 288 passed, `ruff` clean, `mypy` clean (60 files), browser check 38/38. No live provider has been run from the build sandbox.
 
 ## Phase 0: Audit and specification
 - [x] 0.1 Audit repository (empty, no commits). Greenfield.
@@ -51,8 +51,8 @@ Verification at last update: `pytest` 291 passed, `ruff` clean, `mypy` clean (62
 - [x] 2d.1 Exa, Tavily, Parallel, Firecrawl keyless over MCP; other engines shown as coming soon.
 - [x] 2d.2 Parallel chats, side-by-side compare, scorecard, user relevance ratings.
 - [x] 2d.3 Recency detection, date filtering, client-side paging, related queries.
-- [x] 2d.4 Local DeepSeek (Ollama) for related queries and labelled relevance grading.
-- [ ] 2d.5 **Needs network** Verify the four live servers and a real Ollama.
+- 2d.4 Removed at the owner's request: DeepSeek (its hosted API is paid).
+- [ ] 2d.5 **Needs network** Verify the four live servers.
 
 ## Phase 3: Search execution
 - [x] 3.1 Single-provider execution with timeout, bounded retry, breaker, error containment.

@@ -1,5 +1,4 @@
-// In-page UI check for the console. Runs against the real server, which talks to loopback MCP servers and a fake
-// Ollama (tests/e2e/fake_mcp_http.py). Evaluated as one expression by run_ui_check.sh.
+// In-page UI check for the console. Runs against the real server, which talks to loopback MCP servers (tests/e2e/fake_mcp_http.py). Evaluated as one expression by run_ui_check.sh.
 (async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const out = { checks: [], errors: [] };
@@ -11,7 +10,7 @@
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const visible = (el) => !!el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
   const waitFor = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await sleep(50); } return false; };
-  await waitFor(() => $$('#provider-list li').length && $$('#engine-picks input').length && $('#llm-status').textContent);
+  await waitFor(() => $$('#provider-list li').length && $$('#engine-picks input').length);
 
   const turns = () => $$('.chat-turn');
   const last = () => turns()[turns().length - 1];
@@ -28,7 +27,7 @@
   ok('7 engines are Coming soon and cannot be picked', off.length === 7 && off.every((li) => li.textContent.includes('Coming soon')), off.length);
   ok('4 keyless engines can be picked and compared', $$('#engine-picks input').map((i) => i.value).sort().join() === 'exa,firecrawl,parallel,tavily');
   ok('no "needs an API key" wording for the user', !/API key required|needs an API key \(/.test(document.body.innerText));
-  ok('DeepSeek status is shown', $('#llm-status').textContent.includes('deepseek-r1:8b'));
+  ok('no DeepSeek or AI judging anywhere', !/deepseek|ai-judged|ollama/i.test(document.documentElement.outerHTML));
 
   // ---- paging and recency
   await choose('exa');
@@ -54,13 +53,13 @@
   await search('fail-exa now');
   ok('a provider error is shown with Retry', last().querySelector('.error') && last().querySelector('.retry-btn'));
 
-  // ---- Find more (related queries from the local model)
+  // ---- Find more (related queries)
   await search('agent frameworks today');
   $('#freshness').value = 'any';
   await search('agent frameworks');
   click(last(), /Find more results/);
   await waitFor(() => !busy() && last().textContent.includes('Also searched'));
-  ok('Find more runs related searches and says which', last().textContent.includes('DeepSeek (local)') && last().textContent.includes('3 searches'), last().textContent.slice(0, 200));
+  ok('Find more runs related searches and says which', last().textContent.includes('4 searches'), last().textContent.slice(0, 200));
   $('#freshness').value = 'auto';
 
   // ---- parallel chats
@@ -98,8 +97,6 @@
   last().querySelector('[data-engine=tavily] .vote').click(); await sleep(50);
   ok('rating a result fills the relevance column', row('tavily')[7] === '100% of 1', row('tavily').join('|'));
   ok('the same source rated once counts for every engine that returned it', last().querySelectorAll('.vote[aria-pressed=true]').length >= 1);
-  click(last(), /Judge relevance with DeepSeek/);
-  ok('DeepSeek judging fills the AI column and is labelled', await waitFor(() => row('tavily')[8] === '2.0') && last().textContent.includes('not ground truth'), row('tavily').join('|'));
   $('.order').value = 'engine';
   const order = last().querySelector('.order'); order.value = 'newest'; order.dispatchEvent(new Event('change')); await sleep(50);
   ok('newest-first ordering works and keeps engine rank numbers', last().querySelector('[data-engine=exa] .rank').textContent.startsWith('#'));
