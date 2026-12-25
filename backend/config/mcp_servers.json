@@ -247,6 +247,7 @@
           "brave",
           "brave_search"
         ],
+        "link_base": "https://search.brave.com",
         "query_param": "q"
       },
       "registry_name": null,

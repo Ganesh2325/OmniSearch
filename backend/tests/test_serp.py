@@ -9,6 +9,7 @@ import pytest
 
 from omnisearch import cli
 from omnisearch.domain.models import ErrorKind, SearchRequest
+from omnisearch.mcp import serp
 from omnisearch.mcp.config import McpConfig
 from omnisearch.orchestration.executor import ExecutorConfig, SearchExecutor
 from omnisearch.orchestration.retry import RetryPolicy
@@ -150,3 +151,10 @@ def test_a_key_in_the_server_env_file_connects_all_five_for_every_visitor(tmp_pa
         assert app.search({"provider": "google", "query": "agents"})["status"] == "success"
     finally:
         app.runner.close()
+
+
+def test_relative_links_are_completed_only_when_a_base_is_configured():
+    items = [{"title": "a", "link": "/go/v1/abc"}, {"title": "b", "link": "//other.example/x"}]
+    reply = {"content": [{"type": "text", "text": json.dumps({"organic_results": items})}]}
+    assert [r.url for r in serp.parse_result(reply, 5, "https://search.brave.com")] == ["https://search.brave.com/go/v1/abc"]
+    assert serp.parse_result(reply, 5) == []
