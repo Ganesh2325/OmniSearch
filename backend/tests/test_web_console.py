@@ -278,3 +278,13 @@ def test_nothing_about_keys_or_connectors_reaches_the_browser():
             assert word not in shown, word
     finally:
         rig.close()
+
+
+def test_share_chat_persists_and_loads_across_requests(rig):
+    turns = [{"id": "t1", "query": "test query", "mode": "single", "engines": ["exa"], "runs": {"exa": {"state": "done", "data": {"provider": "exa", "status": "success", "results": []}}}}]
+    st, res = rig.j("POST", "/api/chats/share", {"title": "Shared test", "turns": turns})
+    assert st == 200 and res["id"] and res["path"] == f"/?share={res['id']}"
+    st2, loaded = rig.j("GET", f"/api/chats/share?id={res['id']}")
+    assert st2 == 200 and loaded["title"] == "Shared test" and loaded["turns"][0]["query"] == "test query"
+    assert rig.j("GET", "/api/chats/share?id=deadbeef1234")[0] == 404
+    assert rig.j("GET", "/api/chats/share?id=bad!")[0] == 400

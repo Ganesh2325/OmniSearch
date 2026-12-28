@@ -49,6 +49,7 @@ from omnisearch.web.serialize import comparison_view, response_view
 
 STATIC = Path(__file__).parent / "static"
 MAX_BODY = 64 * 1024
+MAX_SHARE_BODY = 512 * 1024
 MAX_QUERY = 500
 MAX_EXTRA_QUERIES = 3
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -321,6 +322,28 @@ class ConsoleApp:
         self.telemetry.clear()
         return {"ok": True}
 
+    def share_chat(self, body: dict) -> dict:
+        title = body.get("title")
+        if not isinstance(title, str) or not title.strip():
+            raise BadRequest("Chat title is required")
+        turns = body.get("turns")
+        if not isinstance(turns, list) or not turns:
+            raise BadRequest("Chat has no searches to share")
+        if not all(isinstance(t, dict) and isinstance(t.get("query"), str) and isinstance(t.get("runs"), dict) for t in turns):
+            raise BadRequest("Invalid chat payload")
+        raw_id = body.get("id")
+        if raw_id is not None and (not isinstance(raw_id, str) or not re.fullmatch(r"[0-9a-f]{8,32}", raw_id)):
+            raise BadRequest("Invalid share id")
+        share_id = raw_id or uuid.uuid4().hex[:16]
+        self.telemetry.save_share(share_id, title.strip()[:200], turns[:50])
+        return {"id": share_id, "path": f"/?share={share_id}"}
+
+    def get_shared_chat(self, query: dict[str, str]) -> dict | None:
+        share_id = (query.get("id") or "").strip()
+        if not re.fullmatch(r"[0-9a-f]{8,32}", share_id):
+            raise BadRequest("Invalid share id")
+        return self.telemetry.get_share(share_id)
+
     def estimate(self, query: dict[str, str]) -> dict:
         provider, product = query.get("provider", ""), query.get("product", "")
         out = {}
@@ -337,7 +360,9 @@ def make_handler(app: ConsoleApp):
         timeout = 60  # drop connections that stall
 
         def log_message(self, fmt, *args):  # never log query strings or bodies
-            sys.stderr.write(f"{self.command} {urlsplit(self.path).path} -> {args[1] if len(args) > 1 else ''}\n")
+            cmd = getattr(self, "command", "-")
+            path = urlsplit(getattr(self, "path", "") or "").path
+            sys.stderr.write(f"{cmd} {path} -> {args[1] if len(args) > 1 else ''}\n")
 
         # ---- plumbing
         def _send(self, status: int, body: bytes, ctype: str) -> None:
@@ -410,14 +435,24 @@ def make_handler(app: ConsoleApp):
             if parts.path == "/api/estimate":
                 from urllib.parse import parse_qsl
                 return self._json(200, app.estimate(dict(parse_qsl(parts.query))))
+            if parts.path == "/api/chats/share":
+                from urllib.parse import parse_qsl
+                try:
+                    shared = app.get_shared_chat(dict(parse_qsl(parts.query)))
+                except BadRequest as exc:
+                    return self._json(400, {"error": str(exc)})
+                if shared is None:
+                    return self._json(404, {"error": "Shared chat not found"})
+                return self._json(200, shared)
             self._json(404, {"error": "Not found"})
 
         def do_POST(self):
             if not self._host_ok() or not self._signed_in():
                 return
+            path = urlsplit(self.path).path
             routes = {"/api/search": app.search, "/api/compare": app.compare, "/api/recommend": app.recommend, "/api/providers/test": app.test_connection, "/api/analytics/clear": app.clear_analytics,
-                      "/api/expand": app.expand}
-            fn = routes.get(urlsplit(self.path).path)
+                      "/api/expand": app.expand, "/api/chats/share": app.share_chat}
+            fn = routes.get(path)
             if fn is None:
                 return self._json(404, {"error": "Not found"})
             if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
@@ -426,8 +461,9 @@ def make_handler(app: ConsoleApp):
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 return self._json(400, {"error": "Bad Content-Length"})
-            if length <= 0 or length > MAX_BODY:
-                return self._json(413 if length > MAX_BODY else 400, {"error": "Request body missing or too large"})
+            cap = MAX_SHARE_BODY if path == "/api/chats/share" else MAX_BODY
+            if length <= 0 or length > cap:
+                return self._json(413 if length > cap else 400, {"error": "Request body missing or too large"})
             try:
                 body = json.loads(self.rfile.read(length))
                 if not isinstance(body, dict):

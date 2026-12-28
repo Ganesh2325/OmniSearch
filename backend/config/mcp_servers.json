@@ -50,12 +50,16 @@
         "firecrawl_search",
         "search"
       ],
-      "fixed_args": {},
+      "fixed_args": {
+        "sources": [
+          "web"
+        ]
+      },
       "registry_name": "io.github.firecrawl/firecrawl-mcp-server",
       "verified_on": null,
       "source": "https://docs.firecrawl.dev/mcp-server",
       "notes": "Keyless access has shared limits. The registry name is from a registry search snippet; run `mcp verify` to confirm the URL is listed.",
-      "timeout_s": 30
+      "timeout_s": 45
     },
     "google": {
       "url": "https://mcp.serpapi.com/mcp",
@@ -71,7 +75,7 @@
       ],
       "third_party": true,
       "metered": true,
-      "timeout_s": 30,
+      "timeout_s": 45,
       "fixed_args": {},
       "serp": {
         "engines": [
@@ -105,7 +109,7 @@
       ],
       "third_party": true,
       "metered": true,
-      "timeout_s": 30,
+      "timeout_s": 45,
       "fixed_args": {},
       "serp": {
         "engines": [
@@ -139,7 +143,7 @@
       ],
       "third_party": true,
       "metered": true,
-      "timeout_s": 30,
+      "timeout_s": 45,
       "fixed_args": {},
       "serp": {
         "engines": [
@@ -167,7 +171,7 @@
         "tavily_search",
         "tavily-search"
       ],
-      "timeout_s": 30,
+      "timeout_s": 45,
       "fixed_args": {},
       "registry_name": null,
       "verified_on": null,
@@ -207,7 +211,7 @@
       ],
       "third_party": true,
       "metered": true,
-      "timeout_s": 30,
+      "timeout_s": 45,
       "fixed_args": {},
       "serp": {
         "engines": [
@@ -240,7 +244,7 @@
       ],
       "third_party": true,
       "metered": true,
-      "timeout_s": 30,
+      "timeout_s": 45,
       "fixed_args": {},
       "serp": {
         "engines": [

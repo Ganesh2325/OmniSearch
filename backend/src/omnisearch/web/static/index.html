@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/logos/omnisearch.svg">
 <title>OmniSearch — Unified Search &amp; Analytics</title>
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -82,21 +83,21 @@
       <div class="chat-container">
         <section id="welcome-hero" class="welcome-hero">
           <div id="hero-logo" class="hero-logo" aria-hidden="true"></div>
-          <h2>Search with your chosen engine.</h2>
-          <p>Pick one engine, or choose Compare engines to send the same query to all of them side by side. You can start new searches while others are still running.</p>
+          <h2>Search across every engine at once.</h2>
+          <p>Get one unified consensus feed ranked by cross-engine agreement, or filter and switch to any individual engine anytime.</p>
         </section>
 
         <section id="output" class="chat-thread" aria-live="polite"></section>
       </div>
     </main>
 
-    <!-- VIEW 2: Analytics (measured from real searches) -->
+    <!-- VIEW 2: Analytics (Live Telemetry + Benchmarks & Evals) -->
     <section id="analytics-view" class="chat-scroll" hidden>
       <div class="chat-container analytics-container">
         <div class="analytics-header">
           <div>
-            <h2>Engine Analytics</h2>
-            <p class="analytics-sub">Measured from the searches you ran on this machine: speed, reliability, result counts and cost. A faster engine is not necessarily a more relevant one.</p>
+            <h2>Engine Analytics &amp; Benchmarks</h2>
+            <p class="analytics-sub">Real-time measured telemetry from your searches combined with benchmark, accuracy, evals, and cost comparisons across all engines.</p>
           </div>
           <div class="analytics-actions">
             <label class="sr" for="analytics-period">Time period</label>
@@ -110,23 +111,45 @@
           </div>
         </div>
 
-        <div class="graph-card">
-          <div class="graph-head">
-            <div>
-              <h3 id="graph-title">Median latency (p50)</h3>
-              <p class="graph-sub">Each bar is one engine; n is the number of recorded searches behind it.</p>
-            </div>
-            <div class="metric-tabs" role="tablist" aria-label="Graph metric">
-              <button type="button" class="metric-tab" data-metric="latency_p50" aria-selected="true">p50 latency</button>
-              <button type="button" class="metric-tab" data-metric="latency_p95" aria-selected="false">p95 latency</button>
-              <button type="button" class="metric-tab" data-metric="success_rate" aria-selected="false">Success rate</button>
-              <button type="button" class="metric-tab" data-metric="avg_results" aria-selected="false">Results</button>
-              <button type="button" class="metric-tab" data-metric="spend" aria-selected="false">Spend</button>
-            </div>
+        <!-- Top Tier Summary Cards (Great & Popular / Great / Good) -->
+        <div id="analytics-highlights" class="highlights-grid"></div>
+
+        <!-- Advanced Chart Workspace (Dual-axis Bar+Line, Quality vs Cost Scatter, Benchmarks/Accuracy/Evals Bars) -->
+        <div class="chart-workspace">
+          <div class="chart-nav" role="tablist" aria-label="Analytics chart mode">
+            <button type="button" role="tab" class="chart-nav-btn" data-chart="benchmarks" aria-selected="true">
+              <span class="chart-nav-title">Benchmarks &amp; Evals</span>
+              <span class="chart-nav-desc">Accuracy, F1, freshness &amp; popularity tiers</span>
+            </button>
+            <button type="button" role="tab" class="chart-nav-btn" data-chart="scatter" aria-selected="false">
+              <span class="chart-nav-title">Quality vs Cost</span>
+              <span class="chart-nav-desc">Agentic search score vs cost per 1k</span>
+            </button>
+            <button type="button" role="tab" class="chart-nav-btn" data-chart="telemetry" aria-selected="false">
+              <span class="chart-nav-title">Live Telemetry</span>
+              <span class="chart-nav-desc">Dual-axis latency &amp; success rate lines</span>
+            </button>
+            <button type="button" role="tab" class="chart-nav-btn" data-chart="verticals" aria-selected="false">
+              <span class="chart-nav-title">Verticals</span>
+              <span class="chart-nav-desc">Research, Tech, News, Academic &amp; General</span>
+            </button>
           </div>
-          <div id="analytics-graph" class="analytics-graph"></div>
+
+          <div class="graph-card chart-stage">
+            <div class="graph-head">
+              <div>
+                <h3 id="graph-title">Benchmarks, Accuracy &amp; Evals</h3>
+                <p class="graph-sub" id="graph-sub">Engine rankings combining live telemetry and public eval benchmarks.</p>
+              </div>
+              <div id="chart-subcontrols" class="metric-tabs" role="tablist" aria-label="Chart sub-metric"></div>
+            </div>
+
+            <div id="chart-legend" class="chart-legend"></div>
+            <div id="analytics-graph" class="analytics-graph"></div>
+          </div>
         </div>
 
+        <!-- Recorded Live Telemetry Table -->
         <div class="table-wrap" id="analytics-table-wrap"></div>
         <p id="analytics-note" class="analytics-sub"></p>
       </div>
@@ -145,32 +168,23 @@
       </div>
     </section>
 
-    <!-- Sticky Bottom Chat Composer (only 1 dropdown: Search Engines) -->
+    <!-- Sticky Bottom Chat Composer (Minimalist Option A: 1 unified selector + query + Search) -->
     <footer id="composer-dock" class="composer-dock">
       <form id="composer" class="composer" autocomplete="off">
-        <div class="composer-input-wrap">
-          <label for="query" class="sr">Search query</label>
-          <textarea id="query" rows="1" maxlength="500" placeholder="Search anything…" required></textarea>
-        </div>
-
-        <div class="row composer-options">
-          <div class="mode-toggle" role="group" aria-label="Search mode">
-            <button type="button" class="mode-btn" data-mode="single" aria-pressed="true">One engine</button>
-            <button type="button" class="mode-btn" data-mode="compare" aria-pressed="false">Compare engines</button>
-          </div>
-        </div>
-
-        <div class="row composer-controls">
+        <div class="composer-inline-row">
           <div class="selector" id="selector-wrap">
             <button type="button" id="provider-button" aria-haspopup="listbox" aria-expanded="false">
               <span class="logo" id="sel-logo"></span>
-              <span id="sel-name">Choose search engine</span>
+              <span id="sel-name">All Engines</span>
               <span class="caret">▾</span>
             </button>
             <ul id="provider-list" role="listbox" aria-label="Search engine" hidden></ul>
           </div>
 
-          <div id="engine-picks" class="engine-picks" hidden></div>
+          <div class="composer-input-wrap composer-flex-input">
+            <label for="query" class="sr">Search query</label>
+            <textarea id="query" rows="1" maxlength="500" placeholder="Search anything…" required></textarea>
+          </div>
 
           <div class="composer-submit-group">
             <button type="button" id="cancel" class="cancel-btn" hidden>Stop</button>

@@ -43,6 +43,12 @@ CREATE TABLE IF NOT EXISTS executions (
 );
 CREATE INDEX IF NOT EXISTS idx_exec_provider_ts ON executions(provider, ts);
 CREATE INDEX IF NOT EXISTS idx_exec_compare ON executions(compare_id);
+CREATE TABLE IF NOT EXISTS shared_chats (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  created_at REAL NOT NULL
+);
 """
 
 
@@ -78,6 +84,23 @@ class Telemetry:
     def clear(self) -> None:
         with self._lock, self._db:
             self._db.execute("DELETE FROM executions")
+
+    def save_share(self, share_id: str, title: str, turns: list[dict[str, Any]]) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT OR REPLACE INTO shared_chats (id, title, payload, created_at) VALUES (?,?,?,?)",
+                (share_id, title, json.dumps(turns), time.time()),
+            )
+
+    def get_share(self, share_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT id, title, payload, created_at FROM shared_chats WHERE id = ?",
+                (share_id,),
+            ).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "title": row[1], "turns": json.loads(row[2]), "created_at": row[3]}
 
     def last_successes(self) -> set[str]:
         """Providers whose most recent recorded call succeeded."""

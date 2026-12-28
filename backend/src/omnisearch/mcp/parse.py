@@ -243,7 +243,7 @@ def tool_error_text(result: dict[str, Any]) -> str | None:
 
 
 _AUTH_WORDS = ("api key", "api-key", "apikey", "unauthor", "forbidden", "subscri", "sign up", "payment required", "insufficient", "invalid key")
-_RATE_WORDS = ("rate limit", "too many requests", "quota")
+_RATE_WORDS = ("rate limit", "rate_limit", "too many requests", "too many keyless", "too many", "quota")
 
 
 def classify_message(text: str) -> ErrorKind:

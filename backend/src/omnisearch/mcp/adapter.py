@@ -162,6 +162,12 @@ def select_tool(tools: dict[str, ToolInfo], preferred: tuple[str, ...], auto_sel
     return None
 
 
+def _clean_query(query: str) -> str:
+    """Strip redundant trailing punctuation (e.g. ``..??``) that stalls some search engines."""
+    q = query.strip()
+    return re.sub(r"\s*[.?!]{2,}$", "", q).strip() or q
+
+
 class McpSearchAdapter(ProviderAdapter):
     """Subclasses set ``server_id`` and ``base_info``; the config decides whether it is executable."""
 
@@ -212,7 +218,7 @@ class McpSearchAdapter(ProviderAdapter):
                 headers.update(cfg.keyless_headers)
             assert cfg.url is not None
             url = cfg.url if credential is not None else cfg.keyless_url or cfg.url
-            client = self._clients[key] = McpClient(self._transport, url, f"{self.info.name}", headers, timeout=self.default_timeout)
+            client = self._clients[key] = McpClient(self._transport, url, f"{self.info.name}", headers, timeout=cfg.timeout_s or self.default_timeout)
         return client
 
     def _discard(self, client: McpClient) -> None:
@@ -290,7 +296,7 @@ class McpSearchAdapter(ProviderAdapter):
         def arguments(tool: ToolInfo) -> dict[str, Any]:
             holder["tool"] = tool.name
             holder["dated"] = bool(date_filter_args(_properties(tool.input_schema), request.freshness))
-            return build_arguments(tool, request.query.strip(), request.max_results, self._config.fixed_args, request.freshness)
+            return build_arguments(tool, _clean_query(request.query), request.max_results, self._config.fixed_args, request.freshness)
 
         result, latency_ms, client = await self._invoke(credential, timeout, arguments)
         failure = tool_error_text(result)
@@ -314,7 +320,7 @@ class McpSearchAdapter(ProviderAdapter):
             def arguments(tool: ToolInfo, engine: str = engine, holder: dict[str, Any] = holder) -> dict[str, Any]:
                 holder["tool"] = tool.name
                 props = tool.input_schema.get("properties") or {}
-                return serp.build_arguments(props, self._config.serp, engine, request.query.strip(), request.freshness)
+                return serp.build_arguments(props, self._config.serp, engine, _clean_query(request.query), request.freshness)
 
             result, latency_ms, client = await self._invoke(credential, timeout, arguments)
             try:
